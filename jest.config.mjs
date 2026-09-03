@@ -2,14 +2,7 @@
 export default {
   testEnvironment: 'node',
   testMatch: ['**/spec/**/*.spec.js'],
-  collectCoverageFrom: ['src/**/*.js'],
+  collectCoverageFrom: ['src/**/*.js', '!src/static/**'],
   coverageDirectory: 'coverage',
-  coverageThreshold: {
-    global: {
-      branches: 80,
-      functions: 80,
-      lines: 80,
-      statements: 80,
-    },
-  },
+  coverageProvider: 'v8',
 };

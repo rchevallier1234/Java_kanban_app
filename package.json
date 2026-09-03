@@ -6,7 +6,8 @@
   "scripts": {
     "dev": "nodemon -L src/index.js",
     "lint": "eslint .",
-    "test": "jest --detectOpenHandles"
+    "test": "jest --detectOpenHandles",
+    "coverage": "jest --detectOpenHandles --coverage"
   },
   "dependencies": {
     "express": "^5.2.1",
