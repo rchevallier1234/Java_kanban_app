@@ -1,5 +1,90 @@
-# Getting started
+# G-ING-900 Legacy
 
-This repository is a sample application for users following the getting started guide at https://docs.docker.com/get-started/.
+A **Node.js/Express** backend application for managing a list of items (todos) via a REST API.
+This project is part of the **G-ING-900** module (Epitech Tek5) and demonstrates best practices in:
+- Modular architecture
+- Data persistence (SQLite/MySQL)
+- Automated testing (Jest)
+- Continuous Integration (CI/CD)
 
-The application is based on the application from the getting started tutorial at https://github.com/docker/getting-started
+---
+
+## ✨ Features
+
+- **Full CRUD** for items (todos):
+  - Create, Read, Update, Delete items
+  - Database persistence (SQLite by default, MySQL supported)
+- **REST API** with Express.js
+- **Unit and integration tests** (Jest)
+- **Error handling** and input validation
+
+---
+
+## 🛠️ Prerequisites
+
+- Node.js **>= 18.x**
+- npm **>= 9.x**
+- (Optional) MySQL **>= 8.x** (if using MySQL persistence)
+
+---
+
+## ⚙️ Installation
+
+1. Clone the repository
+
+2. Install dependencies:
+   ```bash
+   npm install
+   ```
+
+3. (Optional) Set up MySQL database:
+   - Create a database:
+     ```sql
+     CREATE DATABASE items_db;
+     ```
+   - Set environment variables:
+     ```bash
+     export MYSQL_HOST=localhost
+     export MYSQL_USER=your_username
+     export MYSQL_PASSWORD=your_password
+     export MYSQL_DATABASE=items_db
+     ```
+   - *By default, the application uses **SQLite** (file `data/items.db`).*
+
+---
+
+## 🚀 Usage
+
+### Start the server (development mode)
+```bash
+npm run dev
+```
+> The server starts on [http://localhost:3000](http://localhost:3000).
+
+---
+
+## 📚 Documentation
+
+| Document               | Description                                                                 |
+|------------------------|-----------------------------------------------------------------------------|
+| **[CONTRIBUTING.md](./documentation/CONTRIBUTING.md)** | Contribution guidelines (commit conventions, code formatting)         |
+| **[TESTING.md](./documentation/TESTING.md)**         | Testing policy (Jest, coverage, examples)                                |
+
+
+
+> ✅ **Read before contributing**: These documents define the project standards.
+
+---
+
+## 🤝 Contributing
+
+Contributions are welcome! Please refer to:
+1. **[CONTRIBUTING.md](./documentation/CONTRIBUTING.md)** for commit conventions and code formatting.
+2. **[TESTING.md](./documentation/TESTING.md)** for testing requirements.
+
+### Steps to contribute:
+1. Fork the repository
+2. Create a branch (`git checkout -b feature/my-feature`)
+3. Commit your changes (`git commit -m "feat(subject): add my feature"`)
+4. Push to the branch (`git push origin feature/my-feature`)
+5. Open a Pull Request
