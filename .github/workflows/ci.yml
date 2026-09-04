@@ -27,7 +27,7 @@ jobs:
       - name: Run tests with coverage
         run: npm test -- --coverage --watchAll=false
       - name: Upload coverage report
-        uses: actions/upload-artifact@v3
+        uses: actions/upload-artifact@4
         with:
           name: coverage-report
           path: coverage/
@@ -67,8 +67,7 @@ jobs:
     if: failure() # S'exécute seulement si un job précédent échoue
     steps:
       - name: Send Discord notification
-        uses: Ilshidur/action-discord@0.6.8
-        with:
-          args: "❌ **CI/CD Pipeline Failed** in ${{ github.repository }} (${{ github.ref }}). Check: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
-        env:
-          DISCORD_WEBHOOK: ${{ secrets.DISCORD_WEBHOOK }}
+        run: |
+          curl -H "Content-Type: application/json" \
+            -d "{\"content\": \"❌ **CI/CD Pipeline Failed** in ${{ github.repository }} (${{ github.ref }}). Check: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}\"}" \
+            "${{ secrets.DISCORD_WEBHOOK }}"
