@@ -63,7 +63,7 @@ jobs:
   notify:
     name: 📢 Notify Failure (Discord)
     runs-on: ubuntu-latest
-    needs: [lint, test, security, deploy]
+    needs: [lint, test, security]
     if: failure() # S'exécute seulement si un job précédent échoue
     steps:
       - name: Send Discord notification
