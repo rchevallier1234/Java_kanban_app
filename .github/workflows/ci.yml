@@ -15,6 +15,7 @@ jobs:
     name: Lint
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v4
       - uses: ./.github/actions/setup-node
       - name: Run ESLint
         run: npm run lint
@@ -23,11 +24,12 @@ jobs:
     name: Test
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v4
       - uses: ./.github/actions/setup-node
       - name: Run tests with coverage
         run: npm test -- --coverage --watchAll=false
       - name: Upload coverage report
-        uses: actions/upload-artifact@4
+        uses: actions/upload-artifact@v4
         with:
           name: coverage-report
           path: coverage/
@@ -37,37 +39,32 @@ jobs:
     runs-on: ubuntu-latest
     needs: [lint, test]
     steps:
+      - uses: actions/checkout@v4
       - uses: ./.github/actions/setup-node
       - name: Audit dependencies
         run: npm audit --audit-level=moderate --fail-on-audit
-
-  # deploy:
-  #   name: Deploy
-  #   runs-on: ubuntu-latest
-  #   needs: security
-  #   if: github.ref == 'refs/heads/main'
-  #   steps:
-  #     - uses: ./.github/actions/setup-node
-  #     - name: Build Docker image
-  #       run: |
-  #         TAG=${{ github.sha }}
-  #         docker build -t app:$TAG -t app:latest .
-  #     - name: Push to registry
-  #       run: |
-  #         echo "${{ secrets.DOCKER_PASSWORD }}" | docker login -u "${{ secrets.DOCKER_USERNAME }}" --password-stdin
-  #         docker push app:$TAG
-  #         docker push app:latest
-  #     - name: Deploy to staging
-  #       run: bash ./deploy-to-staging.sh
 
   notify:
     name: 📢 Notify Failure (Discord)
     runs-on: ubuntu-latest
     needs: [lint, test, security]
-    if: failure() # S'exécute seulement si un job précédent échoue
+    if: failure()
     steps:
       - name: Send Discord notification
         run: |
           curl -H "Content-Type: application/json" \
-            -d "{\"content\": \"❌ **CI/CD Pipeline Failed** in ${{ github.repository }} (${{ github.ref }}). Check: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}\"}" \
+            -d '{
+              "embeds": [{
+                "title": "❌ CI/CD Pipeline Failed",
+                "color": 15158332,
+                "fields": [
+                  { "name": "Repository", "value": "${{ github.repository }}", "inline": true },
+                  { "name": "Branch", "value": "${{ github.ref_name }}", "inline": true },
+                  { "name": "Triggered by", "value": "${{ github.actor }}", "inline": true },
+                  { "name": "Commit", "value": "[`${{ github.sha }}`](${{ github.server_url }}/${{ github.repository }}/commit/${{ github.sha }})", "inline": false }
+                ],
+                "url": "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}",
+                "timestamp": "'"$(date -u +%Y-%m-%dT%H:%M:%SZ)"'"
+              }]
+            }' \
             "${{ secrets.DISCORD_WEBHOOK }}"

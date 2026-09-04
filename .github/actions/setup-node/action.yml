@@ -1,9 +1,8 @@
 name: Setup Node
-description: Checkout, cache, and install dependencies
+description: Cache and install dependencies
 runs:
   using: composite
   steps:
-    - uses: actions/checkout@v4
     - name: Cache node_modules
       uses: actions/cache@v3
       with:
