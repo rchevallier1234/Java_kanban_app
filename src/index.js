@@ -8,6 +8,7 @@ const getItems = require('./routes/getItems');
 const addItem = require('./routes/addItem');
 const updateItem = require('./routes/updateItem');
 const deleteItem = require('./routes/deleteItem');
+const authRoutes = require('./routes/authRoute');
 
 const app = express();
 const port = Number(process.env.PORT || 3000);
@@ -19,6 +20,7 @@ app.get('/items', getItems);
 app.post('/items', addItem);
 app.put('/items/:id', updateItem);
 app.delete('/items/:id', deleteItem);
+app.use('/auth', authRoutes);
 
 async function startServer() {
     try {
