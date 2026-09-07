@@ -9,12 +9,14 @@ const addItem = require('./routes/addItem');
 const updateItem = require('./routes/updateItem');
 const deleteItem = require('./routes/deleteItem');
 const authRoutes = require('./routes/authRoute');
+const cookieParser = require('cookie-parser');
 
 const app = express();
 const port = Number(process.env.PORT || 3000);
 
 app.use(express.json());
 app.use(express.static(path.join(__dirname, 'static')));
+app.use(cookieParser());
 
 app.get('/items', getItems);
 app.post('/items', addItem);
