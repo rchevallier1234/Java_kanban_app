@@ -53,6 +53,34 @@ async function registerUser(email, password) {
     });
 }
 
+async function loginUser(email, password) {
+    if (!validateEmail(email)) {
+        const error = new Error('Invalid email or password');
+        error.code = 'INVALID_CREDENTIALS';
+        throw error;
+    }
+
+    if (typeof password !== 'string' || !password) {
+        const error = new Error('Invalid email or password');
+        error.code = 'INVALID_CREDENTIALS';
+        throw error;
+    }
+
+    const user = await db.authenticateUser(
+        email.trim().toLowerCase(),
+        password,
+    );
+
+    if (!user) {
+        const error = new Error('Invalid email or password');
+        error.code = 'INVALID_CREDENTIALS';
+        throw error;
+    }
+
+    return user;
+}
+
 module.exports = {
     registerUser,
+    loginUser,
 };
