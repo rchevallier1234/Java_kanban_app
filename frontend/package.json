@@ -1,0 +1,13 @@
+{
+  "name": "101-app-frontend",
+  "version": "1.0.0",
+  "private": true,
+  "license": "MIT",
+  "scripts": {
+    "dev": "serve src/static -l 3001",
+    "start": "serve src/static -l 3001"
+  },
+  "devDependencies": {
+    "serve": "^14.2.5"
+  }
+}

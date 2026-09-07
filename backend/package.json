@@ -1,13 +1,16 @@
 {
-  "name": "101-app",
+  "name": "101-app-backend",
   "version": "1.0.0",
-  "main": "index.js",
+  "private": true,
+  "main": "src/index.js",
   "license": "MIT",
   "scripts": {
-    "dev": "nodemon -L src/index.js"
+    "dev": "nodemon -L src/index.js",
+    "start": "node src/index.js"
   },
   "dependencies": {
     "bcrypt": "^6.0.0",
+    "cors": "^2.8.5",
     "dotenv": "^17.4.2",
     "express": "^5.2.1",
     "mysql2": "^3.16.1",

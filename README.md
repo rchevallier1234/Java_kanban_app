@@ -34,7 +34,8 @@ This project is part of the **G-ING-900** module (Epitech Tek5) and demonstrates
 
 2. Install dependencies:
    ```bash
-   npm install
+   npm install --prefix backend
+   npm install --prefix frontend
    ```
 
 3. (Optional) Set up MySQL database:
@@ -55,11 +56,17 @@ This project is part of the **G-ING-900** module (Epitech Tek5) and demonstrates
 
 ## 🚀 Usage
 
-### Start the server (development mode)
+### Start the API (development mode)
 ```bash
-npm run dev
+npm run dev --prefix backend
 ```
-> The server starts on [http://localhost:3000](http://localhost:3000).
+> The API starts on [http://localhost:3000](http://localhost:3000).
+
+### Start the frontend (development mode)
+```bash
+npm run dev --prefix frontend
+```
+> The UI starts on [http://localhost:3001](http://localhost:3001).
 
 ---
 
