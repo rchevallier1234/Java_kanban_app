@@ -1,32 +1,52 @@
+require('dotenv').config();
+
+const path = require('node:path');
 const express = require('express');
-const app = express();
-const db = require('./persistence');
+
+const db = require('./db');
 const getItems = require('./routes/getItems');
 const addItem = require('./routes/addItem');
 const updateItem = require('./routes/updateItem');
 const deleteItem = require('./routes/deleteItem');
+const authRoutes = require('./routes/authRoute');
+
+const app = express();
+const port = Number(process.env.PORT || 3000);
 
 app.use(express.json());
-app.use(express.static(__dirname + '/static'));
+app.use(express.static(path.join(__dirname, 'static')));
 
 app.get('/items', getItems);
 app.post('/items', addItem);
 app.put('/items/:id', updateItem);
 app.delete('/items/:id', deleteItem);
+app.use('/auth', authRoutes);
 
-db.init().then(() => {
-    app.listen(3000, () => console.log('Listening on port 3000'));
-}).catch((err) => {
-    console.error(err);
-    process.exit(1);
-});
+async function startServer() {
+    try {
+        await db.init();
 
-const gracefulShutdown = () => {
-    db.teardown()
-        .catch(() => {})
-        .then(() => process.exit());
-};
+        app.listen(port, () => {
+            console.log(`Server listening on port ${port}`);
+        });
+    } catch (error) {
+        console.error('Failed to start server:', error);
+        process.exit(1);
+    }
+}
+
+async function gracefulShutdown() {
+    try {
+        await db.teardown();
+    } catch (error) {
+        console.error('Failed to close database:', error);
+    } finally {
+        process.exit(0);
+    }
+}
 
 process.on('SIGINT', gracefulShutdown);
 process.on('SIGTERM', gracefulShutdown);
-process.on('SIGUSR2', gracefulShutdown); // Sent by nodemon
+process.on('SIGUSR2', gracefulShutdown);
+
+startServer();

@@ -10,10 +10,16 @@
     "coverage": "jest --detectOpenHandles --coverage"
   },
   "dependencies": {
+    "bcrypt": "^6.0.0",
+    "dotenv": "^17.4.2",
     "express": "^5.2.1",
     "mysql2": "^3.16.1",
+<<<<<<< HEAD
     "sqlite3": "^6.0.1",
     "uuid": "^14.0.2",
+=======
+    "uuid": "^13.0.2",
+>>>>>>> main
     "wait-port": "^1.1.0"
   },
   "devDependencies": {
