@@ -5,9 +5,12 @@
   "license": "MIT",
   "scripts": {
     "dev": "serve static -l 3001",
-    "start": "serve static -l 3001"
+    "start": "serve static -l 3001",
+    "lint": "eslint ."
   },
   "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "eslint": "^10.0.0",
     "serve": "^14.2.5"
   }
 }
