@@ -1,10 +1,7 @@
-const dns = require('node:dns');
 const fs = require('node:fs');
 const mysql = require('mysql2/promise');
 const waitPort = require('wait-port');
 const { hashPassword, verifyPassword } = require('./password');
-
-dns.setDefaultResultOrder('ipv4first');
 
 let pool;
 
@@ -75,7 +72,7 @@ async function init() {
     await waitPort({
         host,
         port,
-        timeout: 60000,
+        timeout: 10000,
         waitForDns: true,
     });
 
@@ -120,8 +117,17 @@ async function init() {
             password_hash VARCHAR(255) NOT NULL,
             created_at TIMESTAMP NOT NULL
                 DEFAULT CURRENT_TIMESTAMP
-        ) DEFAULT CHARSET utf8mb4
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
     `);
+
+    const { Migrator } = require('../database/migrator');
+    const migrator = new Migrator(pool);
+    await migrator.up();
+}
+
+function getPool() {
+    ensureInitialized();
+    return pool;
 }
 
 async function teardown() {
@@ -292,4 +298,5 @@ module.exports = {
     createUser,
     getUserByEmail,
     authenticateUser,
+    getPool,
 };
