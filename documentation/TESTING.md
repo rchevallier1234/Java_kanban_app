@@ -30,7 +30,7 @@ For every conditional branch (`if`, `else`, `switch`, ternary, early return, thr
 
 If a function has 3 branches, it needs a minimum of 3 tests (one per branch) before it's considered covered.
 
-Example: `getItem(id)` in `sqlite.js` has an implicit branch (item found vs. not found). That means:
+Example: `getItem(id)` has an implicit branch (item found vs. not found). That means:
 - a test where the item **exists** and is returned correctly
 - a test where the item **does not exist** and the function returns `undefined`/handles it gracefully
 
@@ -66,80 +66,7 @@ test('storeItem saves a valid todo item', async () => {
 });
 ```
 
-## 5. Example: applying the policy to `sqlite.js`
-
-Below is what "maximum coverage" looks like applied to a real module in this repo.
-
-```js
-const { init, teardown, storeItem, getItem, getItems, removeItem } = require('../src/persistence/sqlite');
-
-beforeEach(async () => {
-  process.env.SQLITE_DB_LOCATION = ':memory:';
-  await init();
-});
-
-afterEach(async () => {
-  await teardown();
-});
-
-describe('storeItem', () => {
-  // 1. Happy path
-  test('stores a valid item successfully', async () => {
-    const item = { id: '1', name: 'Buy milk', completed: false };
-    await expect(storeItem(item)).resolves.toBeUndefined();
-
-    const stored = await getItem('1');
-    expect(stored).toEqual(item);
-  });
-
-  // 2. Error case
-  test('rejects when the database is closed', async () => {
-    await teardown(); // force db into a broken state
-    const item = { id: '2', name: 'Broken insert', completed: false };
-
-    await expect(storeItem(item)).rejects.toThrow();
-  });
-});
-
-describe('getItem', () => {
-  // 1. Happy path
-  test('returns the correct item when it exists', async () => {
-    await storeItem({ id: '3', name: 'Walk the dog', completed: true });
-    const item = await getItem('3');
-
-    expect(item.name).toBe('Walk the dog');
-    expect(item.completed).toBe(true); // covers the 0/1 -> boolean branch
-  });
-
-  // 3. Edge / special case
-  test('returns undefined when the item does not exist', async () => {
-    const item = await getItem('does-not-exist');
-    expect(item).toBeUndefined();
-  });
-});
-
-describe('getItems', () => {
-  // 3. Edge / special case
-  test('returns an empty array when there are no items', async () => {
-    const items = await getItems();
-    expect(items).toEqual([]);
-  });
-
-  // 1. Happy path
-  test('returns all stored items with completed as a boolean', async () => {
-    await storeItem({ id: '4', name: 'Read a book', completed: true });
-    await storeItem({ id: '5', name: 'Write code', completed: false });
-
-    const items = await getItems();
-    expect(items).toHaveLength(2);
-    expect(items.every(i => typeof i.completed === 'boolean')).toBe(true);
-  });
-});
-```
-
-This single file demonstrates the pattern we expect everywhere: **happy path, forced error, and at least one boundary/edge condition**, per function that has meaningfully different behaviors.
-
-## 6. What "maximum coverage" does NOT mean
+## 5. What "maximum coverage" does NOT mean
 
 To keep this policy sane and avoid busywork:
 
@@ -147,7 +74,7 @@ To keep this policy sane and avoid busywork:
 - We don't mock things that don't need mocking just to hit a coverage percentage : coverage numbers are a signal, not the goal itself. The goal is **branches genuinely tested**, not a green dashboard.
 - Integration/end-to-end tests (e.g. hitting Express routes with `supertest`) complement, but don't replace, unit tests on individual functions both are expected where relevant.
 
-## 7. Running tests
+## 6. Running tests
 
 ```bash
 npm test
@@ -155,7 +82,7 @@ npm test
 
 CI runs this on every push and blocks merges on failure. Coverage reports should be reviewed in the PR, any uncovered branch should be justified or fixed before merge.
 
-## 8. Checklist before opening a PR
+## 7. Checklist before opening a PR
 
 - [ ] Every `if`/`else`/`switch`/early-return branch I added has a test that hits it
 - [ ] At least one happy-path test
