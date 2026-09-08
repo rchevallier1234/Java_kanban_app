@@ -1,8 +1,8 @@
-const db = require('../../src/db');
-const updateItem = require('../../src/routes/updateItem');
+const db = require('../../db');
+const updateItem = require('../../routes/updateItem');
 const ITEM = { id: 12345 };
 
-jest.mock('../../src/db', () => ({
+jest.mock('../../db', () => ({
     getItem: jest.fn(),
     updateItem: jest.fn(),
 }));
