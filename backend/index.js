@@ -1,6 +1,11 @@
-require('dotenv').config();
-
 const path = require('node:path');
+
+require('dotenv').config({
+    path: path.join(__dirname, '..', '.env'),
+    override: false,
+});
+
+const cors = require('cors');
 const express = require('express');
 
 const db = require('./db');
@@ -13,8 +18,12 @@ const authRoutes = require('./routes/authRoute');
 const app = express();
 const port = Number(process.env.PORT || 3000);
 
+app.use(
+    cors({
+        origin: process.env.FRONTEND_ORIGIN || 'http://localhost:3001',
+    }),
+);
 app.use(express.json());
-app.use(express.static(path.join(__dirname, 'static')));
 
 app.get('/items', getItems);
 app.post('/items', addItem);

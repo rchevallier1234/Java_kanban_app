@@ -1,8 +1,8 @@
-const db = require('../../src/db');
-const deleteItem = require('../../src/routes/deleteItem');
+const db = require('../../db');
+const deleteItem = require('../../routes/deleteItem');
 const ITEM = { id: 12345 };
 
-jest.mock('../../src/db', () => ({
+jest.mock('../../db', () => ({
     removeItem: jest.fn(),
     getItem: jest.fn(),
 }));

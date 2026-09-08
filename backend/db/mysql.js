@@ -1,7 +1,10 @@
+const dns = require('node:dns');
 const fs = require('node:fs');
 const mysql = require('mysql2/promise');
 const waitPort = require('wait-port');
 const { hashPassword, verifyPassword } = require('./password');
+
+dns.setDefaultResultOrder('ipv4first');
 
 let pool;
 
@@ -72,7 +75,7 @@ async function init() {
     await waitPort({
         host,
         port,
-        timeout: 10000,
+        timeout: 60000,
         waitForDns: true,
     });
 
