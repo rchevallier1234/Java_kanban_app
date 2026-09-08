@@ -1,8 +1,8 @@
-const db = require('../../src/persistence');
+const db = require('../../src/db');
 const getItems = require('../../src/routes/getItems');
 const ITEMS = [{ id: 12345 }];
 
-jest.mock('../../src/persistence', () => ({
+jest.mock('../../src/db', () => ({
     getItems: jest.fn(),
 }));
 
