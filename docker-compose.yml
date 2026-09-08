@@ -7,6 +7,8 @@ services:
     depends_on:
       - backend
     restart: unless-stopped
+    environment:
+      API_URL: ${API_URL:-http://localhost:3000}
 
   backend:
     build:

@@ -2,11 +2,11 @@
   "name": "101-app-backend",
   "version": "1.0.0",
   "private": true,
-  "main": "src/index.js",
+  "main": "index.js",
   "license": "MIT",
   "scripts": {
-    "dev": "nodemon -L src/index.js",
-    "start": "node src/index.js"
+    "dev": "nodemon -L index.js",
+    "start": "node index.js"
   },
   "dependencies": {
     "bcrypt": "^6.0.0",

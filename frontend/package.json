@@ -4,8 +4,8 @@
   "private": true,
   "license": "MIT",
   "scripts": {
-    "dev": "serve src/static -l 3001",
-    "start": "serve src/static -l 3001"
+    "dev": "serve static -l 3001",
+    "start": "serve static -l 3001"
   },
   "devDependencies": {
     "serve": "^14.2.5"
