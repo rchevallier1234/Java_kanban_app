@@ -3,7 +3,7 @@
 A **Node.js/Express** backend application for managing a list of items (todos) via a REST API.
 This project is part of the **G-ING-900** module (Epitech Tek5) and demonstrates best practices in:
 - Modular architecture
-- Data persistence (SQLite/MySQL)
+- Data persistence (MySQL)
 - Automated testing (Jest)
 - Continuous Integration (CI/CD)
 
@@ -13,7 +13,7 @@ This project is part of the **G-ING-900** module (Epitech Tek5) and demonstrates
 
 - **Full CRUD** for items (todos):
   - Create, Read, Update, Delete items
-  - Database persistence (SQLite by default, MySQL supported)
+  - Database persistence (MySQL)
 - **REST API** with Express.js
 - **Unit and integration tests** (Jest)
 - **Error handling** and input validation
@@ -50,8 +50,6 @@ This project is part of the **G-ING-900** module (Epitech Tek5) and demonstrates
      export MYSQL_PASSWORD=your_password
      export MYSQL_DATABASE=items_db
      ```
-   - *By default, the application uses **SQLite** (file `data/items.db`).*
-
 ---
 
 ## 🚀 Usage
