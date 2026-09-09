@@ -23,7 +23,6 @@ jobs:
         run: npm run lint --prefix frontend
 
   test:
-    n  test:
     name: Test
     runs-on: ubuntu-latest
     steps:
