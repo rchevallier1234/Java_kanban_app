@@ -87,6 +87,7 @@ function App() {
 }
 
 function AuthCard({ onRegistered }) {
+    const [mode, setMode] = useState('login'); // 'login' or 'register'
     const [email, setEmail] = useState('');
     const [password, setPassword] = useState('');
     const [error, setError] = useState(null);
@@ -97,8 +98,10 @@ function AuthCard({ onRegistered }) {
         setError(null);
         setLoading(true);
 
+        const endpoint = mode === 'register' ? `${API_BASE}/auth/register` : `${API_BASE}/auth/login`;
+
         try {
-            const res = await fetch(`${API_BASE}/auth/register`, {
+            const res = await fetch(endpoint, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ email, password }),
@@ -106,7 +109,7 @@ function AuthCard({ onRegistered }) {
             const data = await res.json();
 
             if (!res.ok) {
-                throw new Error(data.error || 'Erreur lors de la création du compte');
+                throw new Error(data.error || (mode === 'register' ? 'Erreur lors de la création du compte' : 'Erreur de connexion'));
             }
 
             onRegistered(data.user);
@@ -121,19 +124,41 @@ function AuthCard({ onRegistered }) {
         const rand = Math.floor(Math.random() * 10000);
         setEmail(`dev${rand}@epitech.eu`);
         setPassword('Password1234!');
+        setMode('register');
     };
 
     return (
         <Card className="p-4 shadow-sm">
-            <h5 className="font-weight-bold mb-3">Authentification Requise</h5>
+            <div className="d-flex justify-content-between align-items-center mb-3">
+                <h5 className="font-weight-bold m-0">Authentification</h5>
+                <div className="btn-group btn-group-sm">
+                    <Button
+                        size="sm"
+                        variant={mode === 'login' ? 'primary' : 'outline-primary'}
+                        onClick={() => { setMode('login'); setError(null); }}
+                    >
+                        Connexion
+                    </Button>
+                    <Button
+                        size="sm"
+                        variant={mode === 'register' ? 'primary' : 'outline-primary'}
+                        onClick={() => { setMode('register'); setError(null); }}
+                    >
+                        Inscription
+                    </Button>
+                </div>
+            </div>
+
             <p className="text-muted small">
-                Les endpoints <code>/api/projects</code> nécessitent un utilisateur authentifié pour associer vos projets.
+                {mode === 'login'
+                    ? 'Connectez-vous pour retrouver vos projets et vos tâches.'
+                    : 'Créez un nouveau compte pour démarrer un tableau Kanban.'}
             </p>
 
             {error && <Alert variant="danger" className="py-2 small">{error}</Alert>}
 
             <Form onSubmit={handleSubmit}>
-                <Form.Group>
+                <Form.Group className="mb-2">
                     <Form.Label className="small font-weight-bold">Email</Form.Label>
                     <Form.Control
                         type="email"
@@ -143,23 +168,31 @@ function AuthCard({ onRegistered }) {
                         onChange={(e) => setEmail(e.target.value)}
                     />
                 </Form.Group>
-                <Form.Group>
-                    <Form.Label className="small font-weight-bold">Mot de passe (12 car. min.)</Form.Label>
+                <Form.Group className="mb-3">
+                    <Form.Label className="small font-weight-bold">
+                        Mot de passe {mode === 'register' && '(12 car. min.)'}
+                    </Form.Label>
                     <Form.Control
                         type="password"
                         required
                         value={password}
-                        placeholder="Ex: Password1234!"
+                        placeholder={mode === 'register' ? 'Ex: Password1234!' : 'Votre mot de passe'}
                         onChange={(e) => setPassword(e.target.value)}
                     />
                 </Form.Group>
 
                 <div className="d-flex justify-content-between align-items-center mt-3">
                     <Button variant="link" size="sm" type="button" onClick={fillDemo} className="p-0">
-                        Remplir automatiquement
+                        Compte démo aléatoire
                     </Button>
                     <Button variant="primary" type="submit" disabled={loading}>
-                        {loading ? <Spinner animation="border" size="sm" /> : "S'inscrire & Se connecter"}
+                        {loading ? (
+                            <Spinner animation="border" size="sm" />
+                        ) : mode === 'login' ? (
+                            <><i className="fas fa-sign-in-alt mr-1"></i> Se connecter</>
+                        ) : (
+                            <><i className="fas fa-user-plus mr-1"></i> S'inscrire</>
+                        )}
                     </Button>
                 </div>
             </Form>
