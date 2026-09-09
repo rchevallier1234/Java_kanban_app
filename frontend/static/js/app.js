@@ -5,8 +5,7 @@ const { Container, Row, Col, Card, Button, Form, Alert, Badge, Spinner } = React
 function App() {
     const [userId, setUserId] = useState(() => localStorage.getItem('kanban_user_id') || '');
     const [userEmail, setUserEmail] = useState(() => localStorage.getItem('kanban_user_email') || '');
-    const [activeTab, setActiveTab] = useState('projects'); // 'projects' or 'todos'
-
+    const [activeTab, setActiveTab] = useState('projects');
     const handleUserRegistered = (user) => {
         setUserId(user.id);
         setUserEmail(user.email);
@@ -87,7 +86,7 @@ function App() {
 }
 
 function AuthCard({ onRegistered }) {
-    const [mode, setMode] = useState('login'); // 'login' or 'register'
+    const [mode, setMode] = useState('login');
     const [email, setEmail] = useState('');
     const [password, setPassword] = useState('');
     const [error, setError] = useState(null);
@@ -428,7 +427,6 @@ function ProjectsView({ userId }) {
                     </Card>
                 </Col>
 
-                {/* Colonne droite : Visualisation du projet complet (GET /api/projects/:id) */}
                 <Col md={8}>
                     <Card className="p-3">
                         <div className="d-flex justify-content-between align-items-center mb-3">
@@ -510,7 +508,6 @@ function ProjectsView({ userId }) {
                                     ))}
                                 </Row>
 
-                                {/* Formulaire rapide d'ajout de tâche */}
                                 <Card className="p-3 mt-3 bg-light border-0">
                                     <h6 className="font-weight-bold mb-2">
                                         <i className="fas fa-plus-circle text-info mr-1"></i> Ajouter une Tâche (POST /api/projects/:projectId/tasks)
@@ -566,7 +563,6 @@ function ProjectsView({ userId }) {
     );
 }
 
-// Ancienne TodoList conservée pour rétro-compatibilité
 function TodoListCard() {
     const [items, setItems] = useState(null);
 
