@@ -1,0 +1,207 @@
+const taskController = require('../../controllers/taskController');
+const taskService = require('../../services/taskService');
+
+jest.mock('../../services/taskService');
+
+describe('taskController unit tests', () => {
+    let req;
+    let res;
+    let originalConsoleError;
+
+    beforeEach(() => {
+        jest.clearAllMocks();
+        originalConsoleError = console.error;
+        console.error = jest.fn();
+        req = {
+            user: { id: 'user-123' },
+            body: {},
+            params: {},
+        };
+        res = {
+            status: jest.fn().mockReturnThis(),
+            json: jest.fn().mockReturnThis(),
+            send: jest.fn().mockReturnThis(),
+        };
+    });
+
+    afterEach(() => {
+        console.error = originalConsoleError;
+    });
+
+    describe('POST /api/projects/:projectId/tasks (create)', () => {
+        test('returns 201 Created and created task', async () => {
+            req.params = { projectId: 'proj-1' };
+            req.body = { title: 'Implement endpoints', description: 'desc', columnId: 'col-1' };
+
+            const createdTask = { id: 'task-1', title: 'Implement endpoints', column_id: 'col-1', project_id: 'proj-1' };
+            taskService.createTask.mockResolvedValue(createdTask);
+
+            await taskController.create(req, res);
+
+            expect(taskService.createTask).toHaveBeenCalledWith('user-123', 'proj-1', {
+                title: 'Implement endpoints',
+                description: 'desc',
+                columnId: 'col-1',
+            });
+            expect(res.status).toHaveBeenCalledWith(201);
+            expect(res.json).toHaveBeenCalledWith(createdTask);
+        });
+
+        test('returns 400 Bad Request on validation errors (INVALID_TITLE, COLUMN_NOT_IN_PROJECT, etc.)', async () => {
+            req.params = { projectId: 'proj-1' };
+            req.body = { title: '' };
+
+            const err = new Error('Task title is required and must be non-empty');
+            err.code = 'INVALID_TITLE';
+            taskService.createTask.mockRejectedValue(err);
+
+            await taskController.create(req, res);
+
+            expect(res.status).toHaveBeenCalledWith(400);
+            expect(res.json).toHaveBeenCalledWith({ error: 'Task title is required and must be non-empty' });
+        });
+
+        test('returns 404 Not Found when project is not found or not owned', async () => {
+            req.params = { projectId: 'fake-proj' };
+            req.body = { title: 'Valid' };
+
+            const err = new Error('Project not found');
+            err.code = 'PROJECT_NOT_FOUND';
+            taskService.createTask.mockRejectedValue(err);
+
+            await taskController.create(req, res);
+
+            expect(res.status).toHaveBeenCalledWith(404);
+            expect(res.json).toHaveBeenCalledWith({ error: 'Project not found' });
+        });
+
+        test('returns 500 Internal Server Error on unexpected failure', async () => {
+            req.params = { projectId: 'proj-1' };
+            req.body = { title: 'Crash' };
+
+            taskService.createTask.mockRejectedValue(new Error('DB error'));
+
+            await taskController.create(req, res);
+
+            expect(res.status).toHaveBeenCalledWith(500);
+            expect(res.json).toHaveBeenCalledWith({ error: 'Failed to create task' });
+        });
+    });
+
+    describe('PATCH /api/tasks/:id/status (updateStatus)', () => {
+        test('returns 200 OK and updated task', async () => {
+            req.params = { id: 'task-1' };
+            req.body = { columnId: 'col-2' };
+
+            const updatedTask = { id: 'task-1', column_id: 'col-2', title: 'Moved Task' };
+            taskService.updateTaskStatus.mockResolvedValue(updatedTask);
+
+            await taskController.updateStatus(req, res);
+
+            expect(taskService.updateTaskStatus).toHaveBeenCalledWith('user-123', 'task-1', 'col-2');
+            expect(res.status).toHaveBeenCalledWith(200);
+            expect(res.json).toHaveBeenCalledWith(updatedTask);
+        });
+
+        test('returns 400 Bad Request on cross-project or invalid columnId', async () => {
+            req.params = { id: 'task-1' };
+            req.body = { columnId: 'col-foreign' };
+
+            const err = new Error('Target column does not belong to the same project');
+            err.code = 'CROSS_PROJECT_COLUMN';
+            taskService.updateTaskStatus.mockRejectedValue(err);
+
+            await taskController.updateStatus(req, res);
+
+            expect(res.status).toHaveBeenCalledWith(400);
+            expect(res.json).toHaveBeenCalledWith({ error: 'Target column does not belong to the same project' });
+        });
+
+        test('returns 404 Not Found when task is not found', async () => {
+            req.params = { id: 'unknown-task' };
+            req.body = { columnId: 'col-1' };
+
+            const err = new Error('Task not found');
+            err.code = 'TASK_NOT_FOUND';
+            taskService.updateTaskStatus.mockRejectedValue(err);
+
+            await taskController.updateStatus(req, res);
+
+            expect(res.status).toHaveBeenCalledWith(404);
+            expect(res.json).toHaveBeenCalledWith({ error: 'Task not found' });
+        });
+
+        test('returns 404 Not Found when target column is not found', async () => {
+            req.params = { id: 'task-1' };
+            req.body = { columnId: 'col-ghost' };
+
+            const err = new Error('Target column not found');
+            err.code = 'COLUMN_NOT_FOUND';
+            taskService.updateTaskStatus.mockRejectedValue(err);
+
+            await taskController.updateStatus(req, res);
+
+            expect(res.status).toHaveBeenCalledWith(404);
+            expect(res.json).toHaveBeenCalledWith({ error: 'Target column not found' });
+        });
+
+        test('returns 500 on unexpected error', async () => {
+            req.params = { id: 'task-1' };
+            req.body = { columnId: 'col-2' };
+
+            taskService.updateTaskStatus.mockRejectedValue(new Error('Crash'));
+
+            await taskController.updateStatus(req, res);
+
+            expect(res.status).toHaveBeenCalledWith(500);
+            expect(res.json).toHaveBeenCalledWith({ error: 'Failed to update task status' });
+        });
+    });
+
+    describe('DELETE /api/tasks/:id (remove)', () => {
+        test('returns 204 No Content on successful deletion', async () => {
+            req.params = { id: 'task-1' };
+            taskService.deleteTask.mockResolvedValue(true);
+
+            await taskController.remove(req, res);
+
+            expect(taskService.deleteTask).toHaveBeenCalledWith('user-123', 'task-1');
+            expect(res.status).toHaveBeenCalledWith(204);
+            expect(res.send).toHaveBeenCalled();
+        });
+
+        test('returns 404 Not Found when task does not exist or user lacks access', async () => {
+            req.params = { id: 'ghost-task' };
+            const err = new Error('Task not found');
+            err.code = 'TASK_NOT_FOUND';
+            taskService.deleteTask.mockRejectedValue(err);
+
+            await taskController.remove(req, res);
+
+            expect(res.status).toHaveBeenCalledWith(404);
+            expect(res.json).toHaveBeenCalledWith({ error: 'Task not found' });
+        });
+
+        test('returns 400 Bad Request if task ID is invalid', async () => {
+            req.params = { id: '' };
+            const err = new Error('Task ID is required');
+            err.code = 'INVALID_TASK_ID';
+            taskService.deleteTask.mockRejectedValue(err);
+
+            await taskController.remove(req, res);
+
+            expect(res.status).toHaveBeenCalledWith(400);
+            expect(res.json).toHaveBeenCalledWith({ error: 'Task ID is required' });
+        });
+
+        test('returns 500 on unexpected error', async () => {
+            req.params = { id: 'task-1' };
+            taskService.deleteTask.mockRejectedValue(new Error('Crash'));
+
+            await taskController.remove(req, res);
+
+            expect(res.status).toHaveBeenCalledWith(500);
+            expect(res.json).toHaveBeenCalledWith({ error: 'Failed to delete task' });
+        });
+    });
+});
