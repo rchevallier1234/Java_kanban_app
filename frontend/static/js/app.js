@@ -248,6 +248,81 @@ function ProjectsView({ userId }) {
         }
     };
 
+    const [taskTitle, setTaskTitle] = useState('');
+    const [taskDescription, setTaskDescription] = useState('');
+    const [taskColumnId, setTaskColumnId] = useState('');
+    const [taskSubmitting, setTaskSubmitting] = useState(false);
+
+    const handleCreateTask = async (e) => {
+        e.preventDefault();
+        if (!selectedProjectId) return;
+        setTaskSubmitting(true);
+        setError(null);
+        try {
+            const body = { title: taskTitle };
+            if (taskDescription.trim()) body.description = taskDescription.trim();
+            if (taskColumnId) body.columnId = taskColumnId;
+
+            const res = await fetch(`${API_BASE}/api/projects/${selectedProjectId}/tasks`, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'x-user-id': userId,
+                },
+                body: JSON.stringify(body),
+            });
+            const data = await res.json();
+            if (!res.ok) throw new Error(data.error);
+
+            setTaskTitle('');
+            setTaskDescription('');
+            setTaskColumnId('');
+            await fetchProjectDetails(selectedProjectId);
+        } catch (err) {
+            setError(err.message);
+        } finally {
+            setTaskSubmitting(false);
+        }
+    };
+
+    const handleUpdateTaskStatus = async (taskId, newColumnId) => {
+        setError(null);
+        try {
+            const res = await fetch(`${API_BASE}/api/tasks/${taskId}/status`, {
+                method: 'PATCH',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'x-user-id': userId,
+                },
+                body: JSON.stringify({ columnId: newColumnId }),
+            });
+            const data = await res.json();
+            if (!res.ok) throw new Error(data.error);
+
+            await fetchProjectDetails(selectedProjectId);
+        } catch (err) {
+            setError(err.message);
+        }
+    };
+
+    const handleDeleteTask = async (taskId) => {
+        setError(null);
+        try {
+            const res = await fetch(`${API_BASE}/api/tasks/${taskId}`, {
+                method: 'DELETE',
+                headers: { 'x-user-id': userId },
+            });
+            if (!res.ok) {
+                const data = await res.json().catch(() => ({}));
+                throw new Error(data.error || 'Erreur lors de la suppression de la tâche');
+            }
+
+            await fetchProjectDetails(selectedProjectId);
+        } catch (err) {
+            setError(err.message);
+        }
+    };
+
     return (
         <div>
             {error && <Alert variant="danger" className="py-2">{error}</Alert>}
@@ -362,10 +437,38 @@ function ProjectsView({ userId }) {
                                                 ) : (
                                                     col.tasks.map((task) => (
                                                         <Card key={task.id} className="p-2 mb-2 shadow-sm border-0">
-                                                            <div className="font-weight-bold small">{task.title}</div>
+                                                            <div className="d-flex justify-content-between align-items-start">
+                                                                <div className="font-weight-bold small">{task.title}</div>
+                                                                <Button
+                                                                    size="sm"
+                                                                    variant="link"
+                                                                    className="p-0 text-danger"
+                                                                    title="Supprimer la tâche (DELETE /api/tasks/:id)"
+                                                                    onClick={() => handleDeleteTask(task.id)}
+                                                                >
+                                                                    <i className="fas fa-trash-alt fa-xs"></i>
+                                                                </Button>
+                                                            </div>
                                                             {task.description && (
-                                                                <div className="text-muted small">{task.description}</div>
+                                                                <div className="text-muted small mt-1">{task.description}</div>
                                                             )}
+                                                            <div className="d-flex align-items-center justify-content-between mt-2 pt-1 border-top">
+                                                                <span className="text-muted" style={{ fontSize: '0.75rem' }}>Déplacer :</span>
+                                                                <div className="btn-group btn-group-sm">
+                                                                    {(selectedProject.columns || []).map((targetCol) => (
+                                                                        <Button
+                                                                            key={targetCol.id}
+                                                                            size="sm"
+                                                                            variant={targetCol.id === col.id ? 'secondary' : 'outline-primary'}
+                                                                            disabled={targetCol.id === col.id}
+                                                                            style={{ fontSize: '0.7rem', padding: '2px 6px' }}
+                                                                            onClick={() => handleUpdateTaskStatus(task.id, targetCol.id)}
+                                                                        >
+                                                                            {targetCol.name}
+                                                                        </Button>
+                                                                    ))}
+                                                                </div>
+                                                            </div>
                                                         </Card>
                                                     ))
                                                 )}
@@ -373,6 +476,54 @@ function ProjectsView({ userId }) {
                                         </Col>
                                     ))}
                                 </Row>
+
+                                {/* Formulaire rapide d'ajout de tâche */}
+                                <Card className="p-3 mt-3 bg-light border-0">
+                                    <h6 className="font-weight-bold mb-2">
+                                        <i className="fas fa-plus-circle text-info mr-1"></i> Ajouter une Tâche (POST /api/projects/:projectId/tasks)
+                                    </h6>
+                                    <Form onSubmit={handleCreateTask}>
+                                        <Row>
+                                            <Col md={5}>
+                                                <Form.Control
+                                                    size="sm"
+                                                    type="text"
+                                                    required
+                                                    placeholder="Titre de la tâche *"
+                                                    value={taskTitle}
+                                                    onChange={(e) => setTaskTitle(e.target.value)}
+                                                />
+                                            </Col>
+                                            <Col md={4}>
+                                                <Form.Control
+                                                    size="sm"
+                                                    type="text"
+                                                    placeholder="Description (optionnelle)"
+                                                    value={taskDescription}
+                                                    onChange={(e) => setTaskDescription(e.target.value)}
+                                                />
+                                            </Col>
+                                            <Col md={3}>
+                                                <Form.Control
+                                                    as="select"
+                                                    size="sm"
+                                                    value={taskColumnId}
+                                                    onChange={(e) => setTaskColumnId(e.target.value)}
+                                                >
+                                                    <option value="">(Première colonne par défaut)</option>
+                                                    {(selectedProject.columns || []).map((c) => (
+                                                        <option key={c.id} value={c.id}>{c.name}</option>
+                                                    ))}
+                                                </Form.Control>
+                                            </Col>
+                                        </Row>
+                                        <div className="mt-2 text-right">
+                                            <Button size="sm" variant="primary" type="submit" disabled={taskSubmitting}>
+                                                {taskSubmitting ? <Spinner animation="border" size="sm" /> : "Ajouter la tâche"}
+                                            </Button>
+                                        </div>
+                                    </Form>
+                                </Card>
                             </div>
                         )}
                     </Card>
