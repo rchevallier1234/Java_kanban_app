@@ -7,6 +7,7 @@ const updateItem = require('./routes/updateItem');
 const deleteItem = require('./routes/deleteItem');
 const authRoutes = require('./routes/authRoute');
 const projectRoutes = require('./routes/projectRoute');
+const taskRoutes = require('./routes/taskRoute');
 
 const app = express();
 
@@ -23,5 +24,6 @@ app.put('/items/:id', updateItem);
 app.delete('/items/:id', deleteItem);
 app.use('/auth', authRoutes);
 app.use('/api/projects', projectRoutes);
+app.use('/api/tasks', taskRoutes);
 
 module.exports = app;
