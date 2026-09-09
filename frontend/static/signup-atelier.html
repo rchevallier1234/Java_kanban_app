@@ -1,0 +1,232 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Atelier — Créer votre compte</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,wght@0,400;0,600;0,700;1,400&family=Public+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+<style>
+  :root {
+    --ink: #1C2B3A;
+    --paper: #F6F5F1;
+    --sapin: #2F6F5E;
+    --sapin-dark: #24594B;
+    --white: #FFFFFF;
+    --sable: #DDD9CF;
+    --gray: #6B7785;
+    --brique: #B23A2E;
+  }
+
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    min-height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: var(--paper);
+    color: var(--ink);
+    font-family: "Public Sans", sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  h1, h2 { font-family: "Fraunces", serif; margin: 0; color: var(--ink); }
+  a { color: var(--sapin); text-decoration: none; font-weight: 600; }
+  a:hover { text-decoration: underline; }
+
+  .card {
+    width: 100%;
+    max-width: 440px;
+    background: var(--white);
+    border: 1px solid var(--sable);
+    border-radius: 12px;
+    padding: 48px 48px 40px;
+    margin: 32px;
+  }
+  .logo { font-family: "Fraunces", serif; font-weight: 600; font-size: 20px; }
+  .heading { margin-top: 24px; }
+  .heading h1 { font-size: 28px; font-weight: 600; }
+  .heading p { margin-top: 8px; font-size: 14px; color: var(--gray); line-height: 1.4; }
+
+  form { margin-top: 24px; display: flex; flex-direction: column; gap: 16px; }
+  label { display: block; font-size: 13px; font-weight: 500; margin-bottom: 6px; }
+  input[type="text"], input[type="email"], input[type="password"] {
+    width: 100%;
+    padding: 12px 14px;
+    border: 1px solid var(--sable);
+    border-radius: 6px;
+    font-family: "Public Sans", sans-serif;
+    font-size: 14px;
+    color: var(--ink);
+    background: var(--white);
+  }
+  input:focus { outline: none; border-color: var(--sapin); box-shadow: 0 0 0 3px rgba(47,111,94,0.15); }
+  .field-error { display: none; font-size: 12px; color: var(--brique); margin-top: 4px; }
+  .field.invalid input { border-color: var(--brique); }
+  .field.invalid .field-error { display: block; }
+
+  .gdpr { display: flex; align-items: flex-start; gap: 10px; }
+  .gdpr input { margin-top: 3px; accent-color: var(--sapin); width: 16px; height: 16px; flex: none; }
+  .gdpr label { font-size: 12px; color: var(--gray); font-weight: 400; line-height: 1.5; margin: 0; }
+  .gdpr a { font-size: 12px; }
+
+  button.submit {
+    margin-top: 4px;
+    width: 100%;
+    padding: 13px;
+    border: none;
+    border-radius: 6px;
+    background: var(--sapin);
+    color: var(--white);
+    font-family: "Public Sans", sans-serif;
+    font-size: 15px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background 0.15s ease;
+  }
+  button.submit:hover { background: var(--sapin-dark); }
+  button.submit:disabled { opacity: 0.6; cursor: not-allowed; }
+
+  .footer-link { margin-top: 20px; text-align: center; font-size: 13px; color: var(--gray); }
+
+  .banner {
+    display: none;
+    margin-top: 16px;
+    padding: 10px 14px;
+    border-radius: 6px;
+    font-size: 13px;
+  }
+  .banner.error { display: block; background: rgba(178,58,46,0.08); color: var(--brique); }
+  .banner.success { display: block; background: rgba(47,111,94,0.08); color: var(--sapin-dark); }
+</style>
+</head>
+<body>
+
+  <div class="card">
+    <span class="logo">Atelier</span>
+
+    <div class="heading">
+      <h1>Créez votre compte</h1>
+      <p>Gérez vos projets et vos tâches en une minute.</p>
+    </div>
+
+    <form id="signup-form" novalidate>
+      <div class="field" data-field="name">
+        <label for="name">Nom complet</label>
+        <input type="text" id="name" name="name" placeholder="Marie Dupont" autocomplete="name" required />
+        <p class="field-error">Merci d'indiquer votre nom.</p>
+      </div>
+
+      <div class="field" data-field="email">
+        <label for="email">Adresse e-mail</label>
+        <input type="email" id="email" name="email" placeholder="marie@entreprise.com" autocomplete="email" required />
+        <p class="field-error">Adresse e-mail invalide.</p>
+      </div>
+
+      <div class="field" data-field="password">
+        <label for="password">Mot de passe</label>
+        <input type="password" id="password" name="password" placeholder="••••••••••" autocomplete="new-password" minlength="8" required />
+        <p class="field-error">8 caractères minimum.</p>
+      </div>
+
+      <div class="gdpr field" data-field="consent">
+        <input type="checkbox" id="consent" name="consent" required />
+        <label for="consent">
+          J'accepte les <a href="/terms.html">conditions d'utilisation</a> et la
+          <a href="/privacy.html">politique de confidentialité</a> (RGPD).
+        </label>
+      </div>
+
+      <button type="submit" class="submit">Créer mon compte</button>
+
+      <div id="banner" class="banner"></div>
+    </form>
+
+    <p class="footer-link">Déjà un compte ? <a href="/login.html">Se connecter</a></p>
+  </div>
+
+  <script>
+    const API_BASE = (typeof window !== 'undefined' && window.API_URL)
+      ? window.API_URL
+      : (window.location.port === '3000' ? '' : 'http://localhost:3000');
+
+    const form = document.getElementById('signup-form');
+    const banner = document.getElementById('banner');
+
+    function setFieldState(fieldEl, isValid) {
+      fieldEl.classList.toggle('invalid', !isValid);
+    }
+
+    function validate() {
+      let valid = true;
+
+      const name = document.getElementById('name');
+      const nameField = form.querySelector('[data-field="name"]');
+      const nameOk = name.value.trim().length > 0;
+      setFieldState(nameField, nameOk);
+      valid = valid && nameOk;
+
+      const email = document.getElementById('email');
+      const emailField = form.querySelector('[data-field="email"]');
+      const emailOk = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.value.trim());
+      setFieldState(emailField, emailOk);
+      valid = valid && emailOk;
+
+      const password = document.getElementById('password');
+      const passwordField = form.querySelector('[data-field="password"]');
+      const passwordOk = password.value.length >= 8;
+      setFieldState(passwordField, passwordOk);
+      valid = valid && passwordOk;
+
+      const consent = document.getElementById('consent');
+      const consentField = form.querySelector('[data-field="consent"]');
+      setFieldState(consentField, consent.checked);
+      valid = valid && consent.checked;
+
+      return valid;
+    }
+
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      banner.className = 'banner';
+      banner.textContent = '';
+
+      if (!validate()) return;
+
+      const submitBtn = form.querySelector('button.submit');
+      submitBtn.disabled = true;
+      submitBtn.textContent = 'Création en cours…';
+
+      const payload = {
+        name: document.getElementById('name').value.trim(),
+        email: document.getElementById('email').value.trim(),
+        password: document.getElementById('password').value,
+      };
+
+      try {
+        // TODO: adapter l'URL une fois l'API d'auth en place (ex: POST /api/users)
+        const res = await fetch(`${API_BASE}/api/users`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        });
+
+        if (!res.ok) {
+          throw new Error('Le serveur a refusé la création du compte.');
+        }
+
+        banner.className = 'banner success';
+        banner.textContent = 'Compte créé. Redirection…';
+        setTimeout(() => { window.location.href = '/'; }, 1200);
+      } catch (err) {
+        banner.className = 'banner error';
+        banner.textContent = err.message || 'Une erreur est survenue, réessayez.';
+        submitBtn.disabled = false;
+        submitBtn.textContent = 'Créer mon compte';
+      }
+    });
+  </script>
+
+</body>
+</html>
