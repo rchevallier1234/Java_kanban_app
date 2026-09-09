@@ -1,0 +1,101 @@
+const taskService = require('../services/taskService');
+
+async function create(req, res) {
+    try {
+        const userId = req.user?.id;
+        const { projectId } = req.params;
+        const { title, description, columnId } = req.body || {};
+
+        const task = await taskService.createTask(userId, projectId, { title, description, columnId });
+        return res.status(201).json(task);
+    } catch (error) {
+        if (
+            error.code === 'INVALID_TITLE' ||
+            error.code === 'INVALID_DESCRIPTION' ||
+            error.code === 'INVALID_COLUMN_ID' ||
+            error.code === 'INVALID_PROJECT_ID' ||
+            error.code === 'COLUMN_NOT_IN_PROJECT' ||
+            error.code === 'NO_COLUMNS_IN_PROJECT'
+        ) {
+            return res.status(400).json({
+                error: error.message,
+            });
+        }
+
+        if (error.code === 'PROJECT_NOT_FOUND') {
+            return res.status(404).json({
+                error: 'Project not found',
+            });
+        }
+
+        console.error('Failed to create task:', error);
+        return res.status(500).json({
+            error: 'Failed to create task',
+        });
+    }
+}
+
+async function updateStatus(req, res) {
+    try {
+        const userId = req.user?.id;
+        const { id } = req.params;
+        const { columnId } = req.body || {};
+
+        const task = await taskService.updateTaskStatus(userId, id, columnId);
+        return res.status(200).json(task);
+    } catch (error) {
+        if (
+            error.code === 'INVALID_COLUMN_ID' ||
+            error.code === 'INVALID_TASK_ID' ||
+            error.code === 'CROSS_PROJECT_COLUMN'
+        ) {
+            return res.status(400).json({
+                error: error.message,
+            });
+        }
+
+        if (error.code === 'TASK_NOT_FOUND' || error.code === 'COLUMN_NOT_FOUND') {
+            return res.status(404).json({
+                error: error.code === 'COLUMN_NOT_FOUND' ? 'Target column not found' : 'Task not found',
+            });
+        }
+
+        console.error('Failed to update task status:', error);
+        return res.status(500).json({
+            error: 'Failed to update task status',
+        });
+    }
+}
+
+async function remove(req, res) {
+    try {
+        const userId = req.user?.id;
+        const { id } = req.params;
+
+        await taskService.deleteTask(userId, id);
+        return res.status(204).send();
+    } catch (error) {
+        if (error.code === 'INVALID_TASK_ID') {
+            return res.status(400).json({
+                error: error.message,
+            });
+        }
+
+        if (error.code === 'TASK_NOT_FOUND') {
+            return res.status(404).json({
+                error: 'Task not found',
+            });
+        }
+
+        console.error('Failed to delete task:', error);
+        return res.status(500).json({
+            error: 'Failed to delete task',
+        });
+    }
+}
+
+module.exports = {
+    create,
+    updateStatus,
+    remove,
+};
