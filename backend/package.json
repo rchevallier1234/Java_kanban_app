@@ -9,7 +9,7 @@
     "start": "node index.js",
     "lint": "eslint .",
     "test": "jest --detectOpenHandles",
-    "coverage": "jest --detectOpenHandles --coverage"
+    "coverage": "jest --coverage --coverageReporters=\"text-summary\""
   },
   "dependencies": {
     "bcrypt": "^6.0.0",
@@ -34,7 +34,6 @@
   },
   "overrides": {
     "tar": "7.5.22",
-    "glob": "11.1.0",
     "semver": "7.5.2",
     "cross-spawn": "7.0.5",
     "braces": "3.0.3",
