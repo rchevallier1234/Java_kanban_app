@@ -189,9 +189,9 @@ function AuthCard({ onRegistered }) {
                         {loading ? (
                             <Spinner animation="border" size="sm" />
                         ) : mode === 'login' ? (
-                            <><i className="fas fa-sign-in-alt mr-1"></i> Se connecter</>
+                            <span><i className="fas fa-sign-in-alt mr-1"></i> Se connecter</span>
                         ) : (
-                            <><i className="fas fa-user-plus mr-1"></i> S'inscrire</>
+                            <span><i className="fas fa-user-plus mr-1"></i> S'inscrire</span>
                         )}
                     </Button>
                 </div>
@@ -209,6 +209,11 @@ function ProjectsView({ userId }) {
     const [loading, setLoading] = useState(false);
     const [detailLoading, setDetailLoading] = useState(false);
     const [error, setError] = useState(null);
+
+    const [taskTitle, setTaskTitle] = useState('');
+    const [taskDescription, setTaskDescription] = useState('');
+    const [taskColumnId, setTaskColumnId] = useState('');
+    const [taskSubmitting, setTaskSubmitting] = useState(false);
 
     const fetchProjects = useCallback(async () => {
         setLoading(true);
@@ -280,11 +285,6 @@ function ProjectsView({ userId }) {
             setError(err.message);
         }
     };
-
-    const [taskTitle, setTaskTitle] = useState('');
-    const [taskDescription, setTaskDescription] = useState('');
-    const [taskColumnId, setTaskColumnId] = useState('');
-    const [taskSubmitting, setTaskSubmitting] = useState(false);
 
     const handleCreateTask = async (e) => {
         e.preventDefault();
