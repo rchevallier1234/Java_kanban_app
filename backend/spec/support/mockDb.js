@@ -137,6 +137,50 @@ class MockMySQLPool {
             }
         }
 
+        // UPDATE
+        const updateMatch = trimmed.match(/UPDATE\s+`?([a-zA-Z0-9_]+)`?\s+SET\s+(.+?)(?:\s+WHERE\s+(.+))?$/i);
+        if (updateMatch) {
+            const tableName = updateMatch[1];
+            const setClause = updateMatch[2];
+            const whereClause = updateMatch[3];
+            const table = this.tables.get(tableName);
+            if (!table) {
+                throw new Error(`Table ${tableName} doesn't exist`);
+            }
+
+            const setPairs = setClause.split(',').map(s => s.trim());
+            const numSetParams = setPairs.length;
+            const setParams = params.slice(0, numSetParams);
+            const whereParams = params.slice(numSetParams);
+
+            let affected = 0;
+            for (const row of table) {
+                let matches = true;
+                if (whereClause) {
+                    const eqMatch = whereClause.match(/`?([a-zA-Z0-9_]+)`?\s*=\s*\?/i);
+                    if (eqMatch) {
+                        const col = eqMatch[1];
+                        const val = whereParams[0];
+                        matches = String(row[col]) === String(val);
+                    }
+                }
+
+                if (matches) {
+                    setPairs.forEach((pair, idx) => {
+                        const colMatch = pair.match(/`?([a-zA-Z0-9_]+)`?\s*=\s*\?/i);
+                        if (colMatch) {
+                            const colName = colMatch[1];
+                            row[colName] = setParams[idx];
+                        }
+                    });
+                    row.updated_at = new Date().toISOString();
+                    affected++;
+                }
+            }
+
+            return [{ affectedRows: affected }];
+        }
+
         // SELECT
         const selectMatch = trimmed.match(/SELECT\s+(.+?)\s+FROM\s+`?([a-zA-Z0-9_]+)`?(?:\s+WHERE\s+(.+?))?(?:\s+ORDER\s+BY\s+(.+))?$/i);
         if (selectMatch) {

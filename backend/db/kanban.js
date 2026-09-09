@@ -145,6 +145,26 @@ class KanbanRepository {
         return this._all('SELECT * FROM tasks WHERE project_id = ? ORDER BY created_at ASC', [projectId]);
     }
 
+    async updateTaskColumn(id, columnId) {
+        if (!id) {
+            throw new Error('Task id is required');
+        }
+        if (!columnId) {
+            throw new Error('Task column_id is required');
+        }
+
+        const [result] = await this._execute(
+            'UPDATE tasks SET column_id = ? WHERE id = ?',
+            [columnId, id],
+        );
+        const affected = result && (result.affectedRows > 0 || result.changes > 0);
+        if (!affected) {
+            return null;
+        }
+
+        return this.getTask(id);
+    }
+
     async deleteTask(id) {
         const [result] = await this._execute('DELETE FROM tasks WHERE id = ?', [id]);
         return (result && (result.affectedRows > 0 || result.changes > 0)) || false;
