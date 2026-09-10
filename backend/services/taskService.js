@@ -1,0 +1,148 @@
+const db = require('../db');
+const { KanbanRepository } = require('../db/kanban');
+
+function getKanbanRepo() {
+    return new KanbanRepository(db.getPool());
+}
+
+async function createTask(userId, projectId, { title, description = null, columnId = null }, repo = getKanbanRepo()) {
+    if (!projectId || typeof projectId !== 'string') {
+        const error = new Error('Project ID is required');
+        error.code = 'INVALID_PROJECT_ID';
+        throw error;
+    }
+
+    const project = await repo.getProject(projectId);
+    if (!project || project.owner_id !== userId) {
+        const error = new Error('Project not found');
+        error.code = 'PROJECT_NOT_FOUND';
+        throw error;
+    }
+
+    if (!title || typeof title !== 'string' || title.trim() === '') {
+        const error = new Error('Task title is required and must be non-empty');
+        error.code = 'INVALID_TITLE';
+        throw error;
+    }
+
+    if (description !== null && description !== undefined && typeof description !== 'string') {
+        const error = new Error('Task description must be a string if provided');
+        error.code = 'INVALID_DESCRIPTION';
+        throw error;
+    }
+
+    const columns = await repo.getColumnsByProject(projectId);
+    if (!columns || columns.length === 0) {
+        const error = new Error('Project has no columns to attach task to');
+        error.code = 'NO_COLUMNS_IN_PROJECT';
+        throw error;
+    }
+
+    let targetColumnId = columnId;
+
+    if (!targetColumnId) {
+        // Default to the first column (sorted by order_index ASC)
+        targetColumnId = columns[0].id;
+    } else {
+        if (typeof targetColumnId !== 'string') {
+            const error = new Error('Column ID must be a valid string');
+            error.code = 'INVALID_COLUMN_ID';
+            throw error;
+        }
+
+        const columnBelongsToProject = columns.some(c => c.id === targetColumnId);
+        if (!columnBelongsToProject) {
+            const error = new Error('Specified column does not belong to this project');
+            error.code = 'COLUMN_NOT_IN_PROJECT';
+            throw error;
+        }
+    }
+
+    const trimmedTitle = title.trim();
+    const cleanDescription = description !== null && description !== undefined ? description.trim() : null;
+
+    const task = await repo.createTask({
+        project_id: projectId,
+        column_id: targetColumnId,
+        title: trimmedTitle,
+        description: cleanDescription,
+    });
+
+    return task;
+}
+
+async function updateTaskStatus(userId, taskId, columnId, repo = getKanbanRepo()) {
+    if (!taskId || typeof taskId !== 'string') {
+        const error = new Error('Task ID is required');
+        error.code = 'INVALID_TASK_ID';
+        throw error;
+    }
+
+    if (!columnId || typeof columnId !== 'string' || columnId.trim() === '') {
+        const error = new Error('Column ID is required');
+        error.code = 'INVALID_COLUMN_ID';
+        throw error;
+    }
+
+    const task = await repo.getTask(taskId);
+    if (!task) {
+        const error = new Error('Task not found');
+        error.code = 'TASK_NOT_FOUND';
+        throw error;
+    }
+
+    const project = await repo.getProject(task.project_id);
+    if (!project || project.owner_id !== userId) {
+        const error = new Error('Task not found');
+        error.code = 'TASK_NOT_FOUND';
+        throw error;
+    }
+
+    const targetColumn = await repo.getColumn(columnId);
+    if (!targetColumn) {
+        const error = new Error('Target column not found');
+        error.code = 'COLUMN_NOT_FOUND';
+        throw error;
+    }
+
+    if (targetColumn.project_id !== task.project_id) {
+        const error = new Error('Target column does not belong to the same project');
+        error.code = 'CROSS_PROJECT_COLUMN';
+        throw error;
+    }
+
+    const updatedTask = await repo.updateTaskColumn(taskId, columnId);
+    return updatedTask;
+}
+
+async function deleteTask(userId, taskId, repo = getKanbanRepo()) {
+    if (!taskId || typeof taskId !== 'string') {
+        const error = new Error('Task ID is required');
+        error.code = 'INVALID_TASK_ID';
+        throw error;
+    }
+
+    const task = await repo.getTask(taskId);
+    if (!task) {
+        const error = new Error('Task not found');
+        error.code = 'TASK_NOT_FOUND';
+        throw error;
+    }
+
+    const project = await repo.getProject(task.project_id);
+    if (!project || project.owner_id !== userId) {
+        const error = new Error('Task not found');
+        error.code = 'TASK_NOT_FOUND';
+        throw error;
+    }
+
+    await repo.deleteTask(taskId);
+    return true;
+}
+
+module.exports = {
+    createTask,
+    updateTaskStatus,
+    deleteTask,
+    getKanbanRepo,
+};

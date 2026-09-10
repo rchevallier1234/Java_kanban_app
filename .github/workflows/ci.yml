@@ -17,8 +17,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/setup-node
-      - name: Run ESLint
+      - name: Run ESLint backend
         run: npm run lint --prefix backend
+      - name: Run ESLint frontend
+        run: npm run lint --prefix frontend
 
   test:
     name: Test

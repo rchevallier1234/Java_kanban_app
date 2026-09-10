@@ -18,11 +18,9 @@ const getItems = require('./routes/getItems');
 const addItem = require('./routes/addItem');
 const updateItem = require('./routes/updateItem');
 const deleteItem = require('./routes/deleteItem');
+const app = require('./app');
 
-const app = express();
 const port = Number(process.env.PORT || 3000);
-const frontendOrigin =
-    process.env.FRONTEND_ORIGIN || 'http://localhost:3001';
 
 const openApiPath = path.join(
     __dirname,
@@ -34,15 +32,11 @@ const openApiDocument = YAML.parse(
     fs.readFileSync(openApiPath, 'utf8'),
 );
 
-app.use(
-    cors({
-        origin: frontendOrigin,
-        credentials: true,
-    }),
-);
 
 app.use(express.json());
 app.use(cookieParser());
+
+app.use('/auth', authRoutes);
 
 app.get('/api-docs.json', (req, res) => {
     return res.status(200).json(openApiDocument);
@@ -57,7 +51,6 @@ app.use(
     }),
 );
 
-app.use('/auth', authRoutes);
 
 app.get('/items', requireAuth, getItems);
 app.post('/items', requireAuth, addItem);

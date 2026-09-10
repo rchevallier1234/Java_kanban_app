@@ -8,6 +8,9 @@ runs:
       with:
         path: node_modules
         key: ${{ runner.os }}-node-${{ hashFiles('package-lock.json') }}
-    - name: Install dependencies
+    - name: Install dependencies backend
       run: npm ci --prefix backend
+      shell: bash
+    - name: Install dependencies frontend
+      run: npm ci --prefix frontend
       shell: bash

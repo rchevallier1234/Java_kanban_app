@@ -1,0 +1,478 @@
+<!doctype html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta
+        name="viewport"
+        content="width=device-width, initial-scale=1.0"
+    >
+    <title>
+        Atelier — Organisez vos projets sans perdre le fil
+    </title>
+
+    <link
+        rel="preconnect"
+        href="https://fonts.googleapis.com"
+    >
+    <link
+        rel="preconnect"
+        href="https://fonts.gstatic.com"
+        crossorigin
+    >
+    <link
+        href="https://fonts.googleapis.com/css2?family=Fraunces:ital,wght@0,400;0,600;0,700;1,400&family=Public+Sans:wght@400;500;600;700&display=swap"
+        rel="stylesheet"
+    >
+
+    <style>
+        :root {
+            --ink: #1c2b3a;
+            --paper: #f6f5f1;
+            --sapin: #2f6f5e;
+            --sapin-dark: #24594b;
+            --ocre: #b8712e;
+            --brique: #b23a2e;
+            --white: #ffffff;
+            --sable: #ddd9cf;
+            --gray: #6b7785;
+            --todo-bg: #edebe5;
+            --doing-bg: #dce8e4;
+            --done-bg: #e1e8d9;
+            --low: #7c8a99;
+        }
+
+        * {
+            box-sizing: border-box;
+        }
+
+        html {
+            scroll-behavior: smooth;
+        }
+
+        body {
+            margin: 0;
+            color: var(--ink);
+            background: var(--paper);
+            font-family: "Public Sans", sans-serif;
+            -webkit-font-smoothing: antialiased;
+        }
+
+        h1,
+        h2,
+        h3 {
+            margin: 0;
+            color: var(--ink);
+            font-family: "Fraunces", serif;
+        }
+
+        p {
+            margin: 0;
+        }
+
+        a {
+            color: inherit;
+            text-decoration: none;
+        }
+
+        .wrap {
+            max-width: 1152px;
+            margin: 0 auto;
+            padding: 0 32px;
+        }
+
+        .nav {
+            padding: 24px 0;
+        }
+
+        .nav .wrap {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            width: 100%;
+        }
+
+        .logo {
+            font-family: "Fraunces", serif;
+            font-size: 20px;
+            font-weight: 600;
+        }
+
+        .nav-links {
+            display: flex;
+            align-items: center;
+            gap: 32px;
+        }
+
+        .nav-links a {
+            color: var(--ink);
+            font-size: 15px;
+            font-weight: 500;
+        }
+
+        .nav-links a:hover {
+            color: var(--sapin);
+        }
+
+        .btn {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            padding: 12px 20px;
+            border: none;
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 14px;
+            font-weight: 600;
+            transition: background 0.15s ease;
+        }
+
+        .btn-primary {
+            color: var(--white);
+            background: var(--sapin);
+        }
+
+        .btn-primary:hover {
+            background: var(--sapin-dark);
+        }
+
+        .link-cta {
+            color: var(--sapin);
+            font-size: 15px;
+            font-weight: 600;
+        }
+
+        .link-cta:hover {
+            text-decoration: underline;
+        }
+
+        .hero {
+            padding: 48px 0 80px;
+        }
+
+        .hero h1 {
+            max-width: 640px;
+            font-size: 48px;
+            font-weight: 600;
+            line-height: 1.15;
+        }
+
+        .hero p.lead {
+            max-width: 560px;
+            margin-top: 24px;
+            color: var(--gray);
+            font-size: 18px;
+            line-height: 1.55;
+        }
+
+        .hero-actions {
+            display: flex;
+            align-items: center;
+            gap: 20px;
+            margin-top: 24px;
+        }
+
+        .features {
+            padding: 0 0 80px;
+        }
+
+        .features-grid {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 24px;
+        }
+
+        .card {
+            padding: 24px;
+            background: var(--white);
+            border: 1px solid var(--sable);
+            border-radius: 8px;
+        }
+
+        .card h3 {
+            font-size: 18px;
+            font-weight: 600;
+        }
+
+        .card p {
+            margin-top: 12px;
+            color: var(--gray);
+            font-size: 14px;
+            line-height: 1.45;
+        }
+
+        .kanban {
+            padding: 0 0 96px;
+        }
+
+        .kanban h2 {
+            margin-bottom: 32px;
+            font-size: 28px;
+            font-weight: 600;
+        }
+
+        .kanban-row {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 20px;
+        }
+
+        .column {
+            padding: 16px;
+            border-radius: 10px;
+        }
+
+        .column h4 {
+            margin-bottom: 12px;
+            font-family: "Public Sans", sans-serif;
+            font-size: 14px;
+            font-weight: 600;
+        }
+
+        .col-todo {
+            background: var(--todo-bg);
+        }
+
+        .col-doing {
+            background: var(--doing-bg);
+        }
+
+        .col-done {
+            background: var(--done-bg);
+        }
+
+        .task {
+            margin-bottom: 12px;
+            padding: 12px;
+            background: var(--white);
+            border: 1px solid var(--sable);
+            border-radius: 8px;
+        }
+
+        .task:last-child {
+            margin-bottom: 0;
+        }
+
+        .badge {
+            display: inline-block;
+            margin-bottom: 8px;
+            padding: 3px 8px;
+            color: var(--white);
+            border-radius: 4px;
+            font-size: 11px;
+            font-weight: 600;
+        }
+
+        .badge-basse {
+            background: var(--low);
+        }
+
+        .badge-moyenne {
+            background: var(--ocre);
+        }
+
+        .badge-haute {
+            background: var(--brique);
+        }
+
+        .task p {
+            font-size: 13px;
+            font-weight: 500;
+        }
+
+        .footer-cta {
+            padding: 72px 0;
+            background: var(--ink);
+            text-align: center;
+        }
+
+        .footer-cta h2 {
+            margin-bottom: 20px;
+            color: var(--white);
+            font-size: 28px;
+            font-weight: 600;
+        }
+
+        .footer-cta .btn-primary {
+            padding: 14px 24px;
+        }
+
+        @media (max-width: 860px) {
+            .nav-links {
+                display: none;
+            }
+
+            .hero h1 {
+                font-size: 34px;
+            }
+
+            .features-grid,
+            .kanban-row {
+                grid-template-columns: 1fr;
+            }
+        }
+    </style>
+</head>
+
+<body>
+    <header class="nav">
+        <div class="wrap">
+            <a class="logo" href="/index.html">
+                Atelier
+            </a>
+
+            <nav class="nav-links">
+                <a href="#fonctionnalites">
+                    Fonctionnalités
+                </a>
+
+                <a href="#demo">
+                    Démo
+                </a>
+
+                <a href="/login.html">
+                    Se connecter
+                </a>
+            </nav>
+
+            <a
+                href="/signup-atelier.html"
+                class="btn btn-primary"
+            >
+                Essayer gratuitement
+            </a>
+        </div>
+    </header>
+
+    <main>
+        <section class="hero">
+            <div class="wrap">
+                <h1>
+                    Organisez vos projets sans perdre le fil
+                </h1>
+
+                <p class="lead">
+                    Un espace de travail Kanban clair pour vos
+                    équipes : tâches, priorités, échéances et
+                    notifications, sans surcharge visuelle.
+                </p>
+
+                <div class="hero-actions">
+                    <a
+                        href="/signup-atelier.html"
+                        class="btn btn-primary"
+                    >
+                        Créer un espace
+                    </a>
+
+                    <a href="#demo" class="link-cta">
+                        Voir la démo
+                    </a>
+                </div>
+            </div>
+        </section>
+
+        <section
+            id="fonctionnalites"
+            class="features"
+        >
+            <div class="wrap">
+                <div class="features-grid">
+                    <div class="card">
+                        <h3>Kanban clair</h3>
+                        <p>
+                            Trois colonnes, aucune surcharge :
+                            à faire, en cours, terminé.
+                        </p>
+                    </div>
+
+                    <div class="card">
+                        <h3>Priorités visibles</h3>
+                        <p>
+                            Basse, moyenne, haute —
+                            identifiables en un coup d'œil.
+                        </p>
+                    </div>
+
+                    <div class="card">
+                        <h3>Notifications utiles</h3>
+                        <p>
+                            Un rappel avant l'échéance,
+                            jamais un flot d'alertes.
+                        </p>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <section id="demo" class="kanban">
+            <div class="wrap">
+                <h2>Un board qui reste lisible</h2>
+
+                <div class="kanban-row">
+                    <div class="column col-todo">
+                        <h4>À faire</h4>
+
+                        <div class="task">
+                            <span class="badge badge-moyenne">
+                                Moyenne
+                            </span>
+                            <p>Rédiger les user stories</p>
+                        </div>
+
+                        <div class="task">
+                            <span class="badge badge-basse">
+                                Basse
+                            </span>
+                            <p>Maquette page login</p>
+                        </div>
+                    </div>
+
+                    <div class="column col-doing">
+                        <h4>En cours</h4>
+
+                        <div class="task">
+                            <span class="badge badge-haute">
+                                Haute
+                            </span>
+                            <p>Auth JWT + refresh token</p>
+                        </div>
+
+                        <div class="task">
+                            <span class="badge badge-moyenne">
+                                Moyenne
+                            </span>
+                            <p>Webhook notifications</p>
+                        </div>
+                    </div>
+
+                    <div class="column col-done">
+                        <h4>Terminé</h4>
+
+                        <div class="task">
+                            <span class="badge badge-moyenne">
+                                Moyenne
+                            </span>
+                            <p>Setup CI GitHub Actions</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <section class="footer-cta">
+        <div class="wrap">
+            <h2>
+                Prêt à remettre de l'ordre dans vos projets ?
+            </h2>
+
+            <a
+                href="/signup-atelier.html"
+                class="btn btn-primary"
+            >
+                Créer un espace gratuitement
+            </a>
+        </div>
+    </section>
+</body>
+</html>

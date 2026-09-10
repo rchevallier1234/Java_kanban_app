@@ -1,0 +1,73 @@
+const fs = require('node:fs');
+const path = require('node:path');
+const cors = require('cors');
+const express = require('express');
+const cookieParser = require('cookie-parser');
+const swaggerUi = require('swagger-ui-express');
+const YAML = require('yaml');
+
+const authRoutes = require('./routes/authRoute');
+const requireAuth = require('./middleware/requireAuth');
+const getItems = require('./routes/getItems');
+const addItem = require('./routes/addItem');
+const updateItem = require('./routes/updateItem');
+const deleteItem = require('./routes/deleteItem');
+
+const app = express();
+
+const frontendOrigin =
+    process.env.FRONTEND_ORIGIN ||
+    'http://localhost:3001';
+
+const corsOptions = {
+    origin: frontendOrigin,
+    credentials: true,
+    methods: [
+        'GET',
+        'POST',
+        'PUT',
+        'PATCH',
+        'DELETE',
+        'OPTIONS',
+    ],
+    allowedHeaders: [
+        'Content-Type',
+        'Authorization',
+    ],
+};
+
+app.use(cors(corsOptions));
+app.use(express.json());
+app.use(cookieParser());
+
+const openApiPath = path.join(
+    __dirname,
+    'docs',
+    'swaggerApi.yaml',
+);
+
+const openApiDocument = YAML.parse(
+    fs.readFileSync(openApiPath, 'utf8'),
+);
+
+app.get('/api-docs.json', (req, res) => {
+    return res.status(200).json(openApiDocument);
+});
+
+app.use(
+    '/api-docs',
+    swaggerUi.serve,
+    swaggerUi.setup(openApiDocument, {
+        customSiteTitle: 'Todo Kanban API',
+        customCss: '.swagger-ui .topbar { display: none }',
+    }),
+);
+
+app.use('/auth', authRoutes);
+
+app.get('/items', requireAuth, getItems);
+app.post('/items', requireAuth, addItem);
+app.put('/items/:id', requireAuth, updateItem);
+app.delete('/items/:id', requireAuth, deleteItem);
+
+module.exports = app;
