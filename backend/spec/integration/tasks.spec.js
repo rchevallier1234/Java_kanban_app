@@ -72,6 +72,14 @@ describe('Tasks API Integration Tests (/api/projects/:projectId/tasks & /api/tas
             expect(res.status).toBe(401);
         });
 
+        test('PATCH /api/tasks/:id returns 401 when no auth provided', async () => {
+            const res = await request(app)
+                .patch('/api/tasks/fake-id')
+                .send({ title: 'Unauthorized edit' });
+
+            expect(res.status).toBe(401);
+        });
+
         test('DELETE /api/tasks/:id returns 401 when no auth provided', async () => {
             const res = await request(app)
                 .delete('/api/tasks/fake-id');
@@ -258,6 +266,91 @@ describe('Tasks API Integration Tests (/api/projects/:projectId/tasks & /api/tas
 
             expect(resOtherUser.status).toBe(404);
             expect(resOtherUser.body.error).toMatch(/task not found/i);
+        });
+    });
+
+    describe('PATCH /api/tasks/:id', () => {
+        let createdTask;
+
+        beforeEach(async () => {
+            createdTask = await repo.createTask({
+                project_id: user1Project.id,
+                column_id: u1Columns[0].id,
+                title: 'Task to edit',
+                description: 'old description',
+            });
+        });
+
+        test('updates task title and description and returns 200 OK', async () => {
+            const res = await request(app)
+                .patch(`/api/tasks/${createdTask.id}`)
+                .set('x-user-id', user1.id)
+                .send({
+                    title: 'Edited title',
+                    description: 'Edited description',
+                });
+
+            expect(res.status).toBe(200);
+            expect(res.body.id).toBe(createdTask.id);
+            expect(res.body.title).toBe('Edited title');
+            expect(res.body.description).toBe('Edited description');
+
+            const dbTask = await repo.getTask(createdTask.id);
+            expect(dbTask.title).toBe('Edited title');
+            expect(dbTask.description).toBe('Edited description');
+        });
+
+        test('updates only the description when title is omitted', async () => {
+            const res = await request(app)
+                .patch(`/api/tasks/${createdTask.id}`)
+                .set('x-user-id', user1.id)
+                .send({
+                    description: 'Edited only description',
+                });
+
+            expect(res.status).toBe(200);
+            expect(res.body.title).toBe('Task to edit');
+            expect(res.body.description).toBe('Edited only description');
+        });
+
+        test('returns 400 Bad Request when title is empty', async () => {
+            const res = await request(app)
+                .patch(`/api/tasks/${createdTask.id}`)
+                .set('x-user-id', user1.id)
+                .send({ title: '   ' });
+
+            expect(res.status).toBe(400);
+            expect(res.body.error).toMatch(/title is required/i);
+        });
+
+        test('returns 400 Bad Request when payload contains invalid keys', async () => {
+            const res = await request(app)
+                .patch(`/api/tasks/${createdTask.id}`)
+                .set('x-user-id', user1.id)
+                .send({ title: 'Valid', columnId: u1Columns[1].id });
+
+            expect(res.status).toBe(400);
+            expect(res.body.error).toMatch(/only title and description can be updated/i);
+        });
+
+        test('returns 404 Not Found when task does not exist', async () => {
+            const res = await request(app)
+                .patch('/api/tasks/00000000-0000-0000-0000-000000000000')
+                .set('x-user-id', user1.id)
+                .send({ title: 'Valid title' });
+
+            expect(res.status).toBe(404);
+            expect(res.body.error).toMatch(/task not found/i);
+        });
+
+        test('returns 404 Not Found when user tries to edit another user task', async () => {
+            const res = await request(app)
+                .patch(`/api/tasks/${createdTask.id}`)
+                .set('x-user-id', user2.id)
+                .send({ title: 'Sneaky edit' });
+
+            expect(res.status).toBe(404);
+            expect(res.body.error).toMatch(/task not found/i);
         });
     });
 
