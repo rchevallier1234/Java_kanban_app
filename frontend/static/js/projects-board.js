@@ -57,6 +57,9 @@ function ProjectsView(props) {
     var _useState15 = useState(false);
     var showCreateTask = _useState15[0];
     var setShowCreateTask = _useState15[1];
+    var _useState16 = useState(null);
+    var editingTask = _useState16[0];
+    var setEditingTask = _useState16[1];
 
     var fetchProjects = useCallback(function () {
         setLoading(true);
@@ -226,6 +229,62 @@ function ProjectsView(props) {
             });
     }
 
+    function handleUpdateTask(e) {
+        e.preventDefault();
+
+        if (!editingTask) {
+            return;
+        }
+
+        setTaskSubmitting(true);
+        setError(null);
+
+        apiFetch(`/api/tasks/${editingTask.id}`, {
+            method: 'PATCH',
+            headers: {
+                'Content-Type': 'application/json',
+            },
+            body: JSON.stringify({
+                title: taskTitle,
+                description: taskDescription,
+            }),
+        })
+            .then(function (res) {
+                return res.json().then(function (data) {
+                    return { res: res, data: data };
+                });
+            })
+            .then(function (_ref4) {
+                var res = _ref4.res;
+                var data = _ref4.data;
+
+                if (!res.ok) {
+                    throw new Error(data.error || 'Impossible de modifier la tâche');
+                }
+
+                updateTaskInProject(editingTask.id, {
+                    title: data.title,
+                    description: data.description,
+                });
+                setEditingTask(null);
+                setTaskTitle('');
+                setTaskDescription('');
+            })
+            .catch(function (err) {
+                setError(err.message);
+            })
+            .finally(function () {
+                setTaskSubmitting(false);
+            });
+    }
+
+    function openEditTask(task) {
+        setTaskTitle(task.title || '');
+        setTaskDescription(task.description || '');
+        setEditingTask(task);
+        setShowCreateTask(false);
+    }
+
     function handleUpdateTaskStatus(taskId, newColumnId) {
         setError(null);
 
@@ -278,6 +337,33 @@ function ProjectsView(props) {
             .catch(function (err) {
                 setError(err.message);
             });
+    }
+
+    function updateTaskInProject(taskId, updates) {
+        setSelectedProject(function (currentProject) {
+            if (!currentProject) {
+                return currentProject;
+            }
+
+            return {
+                ...currentProject,
+                columns: (currentProject.columns || []).map(function (column) {
+                    return {
+                        ...column,
+                        tasks: (column.tasks || []).map(function (task) {
+                            if (task.id !== taskId) {
+                                return task;
+                            }
+
+                            return {
+                                ...task,
+                                ...updates,
+                            };
+                        }),
+                    };
+                }),
+            };
+        });
     }
 
     return (
@@ -365,7 +451,13 @@ function ProjectsView(props) {
                                 <Button
                                     variant="primary"
                                     className="task-create-trigger"
-                                    onClick={function () { return setShowCreateTask(true); }}
+                                    onClick={function () {
+                                        setShowCreateTask(true);
+                                        setEditingTask(null);
+                                        setTaskTitle('');
+                                        setTaskDescription('');
+                                        setTaskColumnId('');
+                                    }}
                                 >
                                     Ajouter une tâche
                                 </Button>
@@ -393,15 +485,26 @@ function ProjectsView(props) {
                                                                     <Card key={task.id} className="kanban-task-card p-2 mb-2 border-0">
                                                                         <div className="d-flex justify-content-between align-items-start">
                                                                             <div className="kanban-task-title">{task.title}</div>
-                                                                            <Button
-                                                                                size="sm"
-                                                                                variant="light"
-                                                                                className="kanban-task-delete p-0"
-                                                                                title="Supprimer la tâche"
-                                                                                onClick={function () { return handleDeleteTask(task.id); }}
-                                                                            >
-                                                                                <i className="fas fa-trash-alt fa-xs"></i>
-                                                                            </Button>
+                                                                            <div className="d-flex align-items-center">
+                                                                                <Button
+                                                                                    size="sm"
+                                                                                    variant="light"
+                                                                                    className="kanban-task-edit p-0"
+                                                                                    title="Modifier la tâche"
+                                                                                    onClick={function () { return openEditTask(task); }}
+                                                                                >
+                                                                                    <i className="fas fa-pen fa-xs"></i>
+                                                                                </Button>
+                                                                                <Button
+                                                                                    size="sm"
+                                                                                    variant="light"
+                                                                                    className="kanban-task-delete p-0 ml-1"
+                                                                                    title="Supprimer la tâche"
+                                                                                    onClick={function () { return handleDeleteTask(task.id); }}
+                                                                                >
+                                                                                    <i className="fas fa-trash-alt fa-xs"></i>
+                                                                                </Button>
+                                                                            </div>
                                                                         </div>
                                                                         {task.description && (
                                                                             <div className="kanban-task-description">{task.description}</div>
@@ -495,6 +598,55 @@ function ProjectsView(props) {
                                 </Button>
                                 <Button variant="primary" className="project-popup-submit" type="submit" disabled={taskSubmitting}>
                                     {taskSubmitting ? 'Création...' : 'Ajouter la tâche'}
+                                </Button>
+                            </div>
+                        </Form>
+                    </Card>
+                </div>
+            )}
+
+            {editingTask && (
+                <div className="project-popup-backdrop" onClick={function () { return setEditingTask(null); }}>
+                    <Card className="project-popup-card p-4" onClick={function (e) { return e.stopPropagation(); }}>
+                        <div className="d-flex justify-content-between align-items-center mb-3">
+                            <h6 className="font-weight-bold m-0">Modifier la tâche</h6>
+                            <Button
+                                size="sm"
+                                variant="link"
+                                className="p-0 text-muted"
+                                onClick={function () { return setEditingTask(null); }}
+                            >
+                                <i className="fas fa-times"></i>
+                            </Button>
+                        </div>
+
+                        <Form onSubmit={handleUpdateTask}>
+                            <Form.Group className="mb-3">
+                                <Form.Label className="small font-weight-bold">Titre de la tâche</Form.Label>
+                                <Form.Control
+                                    type="text"
+                                    required
+                                    placeholder="Titre de la tâche *"
+                                    value={taskTitle}
+                                    onChange={function (e) { return setTaskTitle(e.target.value); }}
+                                />
+                            </Form.Group>
+                            <Form.Group className="mb-3">
+                                <Form.Label className="small font-weight-bold">Description</Form.Label>
+                                <Form.Control
+                                    as="textarea"
+                                    rows="3"
+                                    placeholder="Description"
+                                    value={taskDescription}
+                                    onChange={function (e) { return setTaskDescription(e.target.value); }}
+                                />
+                            </Form.Group>
+                            <div className="d-flex justify-content-end gap-2 project-popup-actions">
+                                <Button variant="outline-secondary" type="button" onClick={function () { return setEditingTask(null); }}>
+                                    Annuler
+                                </Button>
+                                <Button variant="primary" className="project-popup-submit" type="submit" disabled={taskSubmitting}>
+                                    {taskSubmitting ? 'Mise à jour...' : 'Enregistrer'}
                                 </Button>
                             </div>
                         </Form>
