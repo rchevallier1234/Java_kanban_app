@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Connexion</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    min-height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: #F6F5F1;
+    font-family: system-ui, sans-serif;
+    color: #1C2B3A;
+  }
+  .card {
+    width: 100%;
+    max-width: 360px;
+    background: #FFFFFF;
+    border: 1px solid #DDD9CF;
+    border-radius: 8px;
+    padding: 32px;
+    margin: 24px;
+  }
+  h1 { font-size: 20px; margin: 0 0 20px; }
+  form { display: flex; flex-direction: column; gap: 14px; }
+  label { font-size: 13px; font-weight: 500; margin-bottom: 4px; display: block; }
+  input {
+    width: 100%;
+    padding: 10px 12px;
+    border: 1px solid #DDD9CF;
+    border-radius: 6px;
+    font-size: 14px;
+  }
+  button {
+    margin-top: 4px;
+    padding: 11px;
+    border: none;
+    border-radius: 6px;
+    background: #2F6F5E;
+    color: #fff;
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  #banner { display: none; margin-top: 12px; font-size: 13px; color: #B23A2E; }
+</style>
+</head>
+<body>
+
+  <div class="card">
+    <h1>Connexion</h1>
+    <form id="login-form">
+      <div>
+        <label for="email">Adresse e-mail</label>
+        <input type="email" id="email" name="email" required />
+      </div>
+      <div>
+        <label for="password">Mot de passe</label>
+        <input type="password" id="password" name="password" required />
+      </div>
+      <button type="submit">Se connecter</button>
+      <p id="banner"></p>
+    </form>
+  </div>
+
+  <script>
+    const API_BASE = (typeof window !== 'undefined' && window.API_URL)
+      ? window.API_URL
+      : (window.location.port === '3000' ? '' : 'http://localhost:3000');
+
+    document.getElementById('login-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const banner = document.getElementById('banner');
+      banner.style.display = 'none';
+
+      const payload = {
+        email: document.getElementById('email').value.trim(),
+        password: document.getElementById('password').value,
+      };
+
+      try {
+        // TODO: adapter l'URL une fois l'API d'auth en place (ex: POST /api/login)
+        const res = await fetch(`${API_BASE}/api/login`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        });
+        if (!res.ok) throw new Error('Identifiants incorrects.');
+        window.location.href = '/';
+      } catch (err) {
+        banner.textContent = err.message || 'Erreur de connexion.';
+        banner.style.display = 'block';
+      }
+    });
+  </script>
+
+</body>
+</html>
