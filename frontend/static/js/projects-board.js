@@ -48,6 +48,15 @@ function ProjectsView(props) {
     var _useState12 = useState(false);
     var taskSubmitting = _useState12[0];
     var setTaskSubmitting = _useState12[1];
+    var _useState13 = useState(false);
+    var showCreateProject = _useState13[0];
+    var setShowCreateProject = _useState13[1];
+    var _useState14 = useState(false);
+    var projectsOpen = _useState14[0];
+    var setProjectsOpen = _useState14[1];
+    var _useState15 = useState(false);
+    var showCreateTask = _useState15[0];
+    var setShowCreateTask = _useState15[1];
 
     var fetchProjects = useCallback(function () {
         setLoading(true);
@@ -153,6 +162,7 @@ function ProjectsView(props) {
 
                 setName('');
                 setDescription('');
+                setShowCreateProject(false);
                 return fetchProjects().then(function () {
                     setSelectedProjectId(data.id);
                 });
@@ -205,6 +215,7 @@ function ProjectsView(props) {
                 setTaskTitle('');
                 setTaskDescription('');
                 setTaskColumnId('');
+                setShowCreateTask(false);
                 return fetchProjectDetails(selectedProjectId);
             })
             .catch(function (err) {
@@ -270,47 +281,34 @@ function ProjectsView(props) {
     }
 
     return (
-        <div>
+        <div className="projects-shell">
             {error && <Alert variant="danger" className="py-2">{error}</Alert>}
 
-            <Row>
-                <Col md={4}>
-                    <Card className="p-3 mb-3">
-                        <h6 className="font-weight-bold mb-2">
-                            <i className="fas fa-plus-circle text-primary mr-1"></i> Nouveau projet
-                        </h6>
-                        <Form onSubmit={handleCreateProject}>
-                            <Form.Group className="mb-2">
-                                <Form.Control
-                                    size="sm"
-                                    type="text"
-                                    required
-                                    placeholder="Nom du projet *"
-                                    value={name}
-                                    onChange={function (e) { return setName(e.target.value); }}
-                                />
-                            </Form.Group>
-                            <Form.Group className="mb-2">
-                                <Form.Control
-                                    size="sm"
-                                    type="text"
-                                    placeholder="Description"
-                                    value={description}
-                                    onChange={function (e) { return setDescription(e.target.value); }}
-                                />
-                            </Form.Group>
-                            <Button size="sm" variant="success" block type="submit">
-                                Créer le projet
-                            </Button>
-                        </Form>
-                    </Card>
+            <div className="projects-sidebar">
+                <div className="projects-sidebar-actions">
+                    <Button
+                        variant="primary"
+                        className="project-create-button"
+                        onClick={function () { return setShowCreateProject(true); }}
+                    >
+                        Créer un espace
+                    </Button>
 
-                    <Card className="p-3">
+                    <Button
+                        variant="primary"
+                        className="projects-toggle-button"
+                        onClick={function () { return setProjectsOpen(function (value) { return !value; }); }}
+                    >
+                        <span className="projects-toggle-label">Vos projets</span>
+                        <i className={`fas fa-chevron-down projects-toggle-icon ${projectsOpen ? 'open' : ''}`}></i>
+                    </Button>
+                </div>
+
+                {projectsOpen && (
+                    <Card className="projects-dropdown-card p-2">
                         <div className="d-flex justify-content-between align-items-center mb-2">
-                            <h6 className="font-weight-bold m-0">
-                                <i className="fas fa-folder-open text-warning mr-1"></i> Vos projets
-                            </h6>
-                            <Button size="sm" variant="link" onClick={fetchProjects} className="p-0">
+                            <span className="small font-weight-bold text-uppercase projects-dropdown-title">Projets</span>
+                            <Button size="sm" variant="link" onClick={fetchProjects} className="p-0 projects-refresh-button">
                                 <i className="fas fa-sync-alt"></i>
                             </Button>
                         </div>
@@ -318,32 +316,32 @@ function ProjectsView(props) {
                         {loading ? (
                             <div className="text-center py-3"><Spinner animation="border" size="sm" /></div>
                         ) : projects.length === 0 ? (
-                            <p className="text-muted small text-center my-3">Aucun projet pour le moment. Créez-en un au-dessus.</p>
+                            <p className="text-muted small mb-0">Aucun projet pour le moment.</p>
                         ) : (
-                            <div>
+                            <div className="projects-list">
                                 {projects.map(function (project) {
                                     return (
-                                        <div
+                                        <button
                                             key={project.id}
-                                            className={`project-item p-2 mb-2 border rounded ${selectedProjectId === project.id ? 'active' : ''}`}
+                                            type="button"
+                                            className={`project-list-item ${selectedProjectId === project.id ? 'active' : ''}`}
                                             onClick={function () { return setSelectedProjectId(project.id); }}
                                         >
-                                            <div className="font-weight-bold small text-truncate">{project.name}</div>
+                                            <span className="project-list-item-name">{project.name}</span>
                                             {project.description && (
-                                                <div className="text-muted text-truncate" style={{ fontSize: '0.8rem' }}>
-                                                    {project.description}
-                                                </div>
+                                                <span className="project-list-item-description">{project.description}</span>
                                             )}
-                                        </div>
+                                        </button>
                                     );
                                 })}
                             </div>
                         )}
                     </Card>
-                </Col>
+                )}
+            </div>
 
-                <Col md={8}>
-                    <Card className="p-3">
+            <div className="projects-main">
+                <Card className="p-3 projects-board-card">
                         <div className="d-flex justify-content-between align-items-center mb-3">
                             <h6 className="font-weight-bold m-0">
                                 <i className="fas fa-th-large text-info mr-1"></i> Tableau du projet
@@ -363,6 +361,16 @@ function ProjectsView(props) {
                                         <p className="text-muted small m-0 mt-1">{selectedProject.description}</p>
                                     )}
                                 </div>
+
+                                <Button
+                                    variant="primary"
+                                    className="task-create-trigger"
+                                    onClick={function () { return setShowCreateTask(true); }}
+                                >
+                                    Ajouter une tâche
+                                </Button>
+
+                                <div className="mb-3"></div>
 
                                 <Row className="kanban-board-row">
                                     {(selectedProject.columns || []).map(function (column, index) {
@@ -427,58 +435,121 @@ function ProjectsView(props) {
                                         );
                                     })}
                                 </Row>
-
-                                <Card className="p-3 mt-3 bg-light border-0">
-                                    <h6 className="font-weight-bold mb-2">
-                                        <i className="fas fa-plus-circle text-info mr-1"></i> Ajouter une tâche
-                                    </h6>
-                                    <Form onSubmit={handleCreateTask}>
-                                        <Row>
-                                            <Col md={5}>
-                                                <Form.Control
-                                                    size="sm"
-                                                    type="text"
-                                                    required
-                                                    placeholder="Titre de la tâche *"
-                                                    value={taskTitle}
-                                                    onChange={function (e) { return setTaskTitle(e.target.value); }}
-                                                />
-                                            </Col>
-                                            <Col md={4}>
-                                                <Form.Control
-                                                    size="sm"
-                                                    type="text"
-                                                    placeholder="Description"
-                                                    value={taskDescription}
-                                                    onChange={function (e) { return setTaskDescription(e.target.value); }}
-                                                />
-                                            </Col>
-                                            <Col md={3}>
-                                                <Form.Control
-                                                    as="select"
-                                                    size="sm"
-                                                    value={taskColumnId}
-                                                    onChange={function (e) { return setTaskColumnId(e.target.value); }}
-                                                >
-                                                    <option value="">Première colonne par défaut</option>
-                                                    {(selectedProject.columns || []).map(function (column) {
-                                                        return <option key={column.id} value={column.id}>{column.name}</option>;
-                                                    })}
-                                                </Form.Control>
-                                            </Col>
-                                        </Row>
-                                        <div className="mt-2 text-right">
-                                            <Button size="sm" variant="primary" type="submit" disabled={taskSubmitting}>
-                                                {taskSubmitting ? <Spinner animation="border" size="sm" /> : 'Ajouter la tâche'}
-                                            </Button>
-                                        </div>
-                                    </Form>
-                                </Card>
                             </div>
                         )}
+                </Card>
+            </div>
+
+            {showCreateTask && (
+                <div className="project-popup-backdrop" onClick={function () { return setShowCreateTask(false); }}>
+                    <Card className="project-popup-card p-4" onClick={function (e) { return e.stopPropagation(); }}>
+                        <div className="d-flex justify-content-between align-items-center mb-3">
+                            <h6 className="font-weight-bold m-0">Ajouter une tâche</h6>
+                            <Button
+                                size="sm"
+                                variant="link"
+                                className="p-0 text-muted"
+                                onClick={function () { return setShowCreateTask(false); }}
+                            >
+                                <i className="fas fa-times"></i>
+                            </Button>
+                        </div>
+
+                        <Form onSubmit={handleCreateTask}>
+                            <Form.Group className="mb-3">
+                                <Form.Label className="small font-weight-bold">Titre de la tâche</Form.Label>
+                                <Form.Control
+                                    type="text"
+                                    required
+                                    placeholder="Titre de la tâche *"
+                                    value={taskTitle}
+                                    onChange={function (e) { return setTaskTitle(e.target.value); }}
+                                />
+                            </Form.Group>
+                            <Form.Group className="mb-3">
+                                <Form.Label className="small font-weight-bold">Description</Form.Label>
+                                <Form.Control
+                                    as="textarea"
+                                    rows="3"
+                                    placeholder="Description"
+                                    value={taskDescription}
+                                    onChange={function (e) { return setTaskDescription(e.target.value); }}
+                                />
+                            </Form.Group>
+                            <Form.Group className="mb-3">
+                                <Form.Label className="small font-weight-bold">Colonne</Form.Label>
+                                <Form.Control
+                                    as="select"
+                                    value={taskColumnId}
+                                    onChange={function (e) { return setTaskColumnId(e.target.value); }}
+                                >
+                                    <option value="">Première colonne par défaut</option>
+                                    {(selectedProject.columns || []).map(function (column) {
+                                        return <option key={column.id} value={column.id}>{column.name}</option>;
+                                    })}
+                                </Form.Control>
+                            </Form.Group>
+                            <div className="d-flex justify-content-end gap-2 project-popup-actions">
+                                <Button variant="outline-secondary" type="button" onClick={function () { return setShowCreateTask(false); }}>
+                                    Annuler
+                                </Button>
+                                <Button variant="primary" className="project-popup-submit" type="submit" disabled={taskSubmitting}>
+                                    {taskSubmitting ? 'Création...' : 'Ajouter la tâche'}
+                                </Button>
+                            </div>
+                        </Form>
                     </Card>
-                </Col>
-            </Row>
+                </div>
+            )}
+
+            {showCreateProject && (
+                <div className="project-popup-backdrop" onClick={function () { return setShowCreateProject(false); }}>
+                    <Card className="project-popup-card p-4" onClick={function (e) { return e.stopPropagation(); }}>
+                        <div className="d-flex justify-content-between align-items-center mb-3">
+                            <h6 className="font-weight-bold m-0">Créer un espace</h6>
+                            <Button
+                                size="sm"
+                                variant="link"
+                                className="p-0 text-muted"
+                                onClick={function () { return setShowCreateProject(false); }}
+                            >
+                                <i className="fas fa-times"></i>
+                            </Button>
+                        </div>
+
+                        <Form onSubmit={handleCreateProject}>
+                            <Form.Group className="mb-3">
+                                <Form.Label className="small font-weight-bold">Nom du projet</Form.Label>
+                                <Form.Control
+                                    type="text"
+                                    required
+                                    placeholder="Nom du projet *"
+                                    value={name}
+                                    onChange={function (e) { return setName(e.target.value); }}
+                                />
+                            </Form.Group>
+                            <Form.Group className="mb-3">
+                                <Form.Label className="small font-weight-bold">Description</Form.Label>
+                                <Form.Control
+                                    as="textarea"
+                                    rows="3"
+                                    placeholder="Description"
+                                    value={description}
+                                    onChange={function (e) { return setDescription(e.target.value); }}
+                                />
+                            </Form.Group>
+                            <div className="d-flex justify-content-end gap-2 project-popup-actions">
+                                <Button variant="outline-secondary" type="button" onClick={function () { return setShowCreateProject(false); }}>
+                                    Annuler
+                                </Button>
+                                <Button variant="primary" className="project-popup-submit" type="submit">
+                                    Créer le projet
+                                </Button>
+                            </div>
+                        </Form>
+                    </Card>
+                </div>
+            )}
         </div>
     );
 }

@@ -32,6 +32,8 @@
             --board-doing: #dce8e4;
             --board-done: #e3ead8;
             --board-card: #ffffff;
+            --brand-green: #2f6f5e;
+            --brand-green-hover: #24594b;
         }
 
         body {
@@ -72,11 +74,13 @@
         .kanban-board-shell {
             display: flex;
             flex-direction: column;
-            min-height: calc(100vh - 260px);
+            min-height: 0;
+            height: 100%;
         }
 
         .kanban-board-row {
             flex: 1;
+            min-height: 0;
             align-items: stretch;
         }
 
@@ -85,7 +89,6 @@
             flex-direction: column;
             height: 100%;
             min-height: 0;
-            max-height: calc(100vh - 360px);
             padding: 16px;
             background: var(--board-todo);
             border: 1px solid rgba(216, 208, 195, 0.7);
@@ -255,6 +258,293 @@
         .nav-tabs .nav-link.active {
             color: #4f46e5;
             border-color: #e2e8f0 #e2e8f0 #ffffff;
+        }
+
+        .projects-shell {
+            display: flex;
+            gap: 20px;
+            align-items: flex-start;
+        }
+
+        .projects-sidebar {
+            position: sticky;
+            top: 12px;
+            flex: 0 0 clamp(180px, 11vw, 240px);
+            width: clamp(180px, 11vw, 240px);
+            min-width: 180px;
+            z-index: 30;
+        }
+
+        .projects-sidebar-actions {
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+
+        .project-create-button,
+        .projects-toggle-button {
+            width: 100%;
+            display: inline-flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 12px 20px;
+            border: none;
+            border-radius: 6px;
+            background: var(--brand-green) !important;
+            color: #ffffff !important;
+            cursor: pointer;
+            font-size: 14px;
+            font-weight: 600;
+            transition: background 0.15s ease;
+            box-shadow: none;
+        }
+
+        .project-create-button {
+            justify-content: center;
+            text-align: center;
+        }
+
+        .project-create-button:hover,
+        .project-create-button:focus,
+        .projects-toggle-button:hover,
+        .projects-toggle-button:focus {
+            background: var(--brand-green-hover) !important;
+            color: #ffffff !important;
+        }
+
+        .projects-toggle-button {
+            display: flex;
+            gap: 10px;
+        }
+
+        .project-create-button.btn-primary,
+        .projects-toggle-button.btn-primary,
+        .project-popup-submit.btn-primary {
+            color: #ffffff !important;
+            background: var(--brand-green) !important;
+            border-color: var(--brand-green) !important;
+        }
+
+        .project-create-button.btn-primary:hover,
+        .project-create-button.btn-primary:focus,
+        .projects-toggle-button.btn-primary:hover,
+        .projects-toggle-button.btn-primary:focus,
+        .project-popup-submit.btn-primary:hover,
+        .project-popup-submit.btn-primary:focus {
+            color: #ffffff !important;
+            background: var(--brand-green-hover) !important;
+            border-color: var(--brand-green-hover) !important;
+        }
+
+        .projects-toggle-label {
+            flex: 1;
+            text-align: center;
+        }
+
+        .projects-toggle-icon {
+            transition: transform 0.2s ease;
+        }
+
+        .projects-toggle-icon.open {
+            transform: rotate(180deg);
+        }
+
+        .projects-dropdown-card {
+            margin-top: 12px;
+            border-radius: 14px;
+        }
+
+        .projects-dropdown-title {
+            color: var(--brand-green);
+            letter-spacing: 0.06em;
+        }
+
+        .projects-refresh-button {
+            color: var(--brand-green) !important;
+        }
+
+        .projects-list {
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+
+        .project-list-item {
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+            width: 100%;
+            padding: 10px 12px;
+            text-align: left;
+            background: #f4faf8;
+            border: 1px solid rgba(47, 111, 94, 0.14);
+            border-radius: 12px;
+            color: var(--board-ink);
+            transition: all 0.15s ease;
+        }
+
+        .project-list-item:hover,
+        .project-list-item.active {
+            background: rgba(47, 111, 94, 0.09);
+            border-color: rgba(47, 111, 94, 0.34);
+            box-shadow: 0 6px 18px rgba(18, 48, 75, 0.06);
+        }
+
+        .project-list-item-name {
+            font-size: 0.92rem;
+            font-weight: 700;
+        }
+
+        .project-list-item-description {
+            color: rgba(18, 48, 75, 0.68);
+            font-size: 0.8rem;
+            line-height: 1.35;
+        }
+
+        .projects-main {
+            flex: 1;
+            min-width: 0;
+        }
+
+        .project-popup-backdrop {
+            position: fixed;
+            inset: 0;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 24px;
+            background: rgba(18, 48, 75, 0.22);
+            backdrop-filter: blur(4px);
+            z-index: 60;
+        }
+
+        .project-popup-card {
+            width: min(420px, calc(100vw - 48px));
+            border-radius: 18px;
+            box-shadow: 0 22px 60px rgba(18, 48, 75, 0.2);
+        }
+
+        .project-popup-actions {
+            gap: 10px;
+        }
+
+        .project-popup-card .form-control:focus {
+            border-color: rgba(47, 111, 94, 0.45);
+            box-shadow: 0 0 0 0.2rem rgba(47, 111, 94, 0.12);
+        }
+
+        .projects-main > .projects-board-card {
+            height: calc(100vh - 170px);
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .projects-main .kanban-board-shell {
+            min-height: 0;
+            overflow: hidden;
+        }
+
+        .projects-main .project-item {
+            display: none;
+        }
+
+        .projects-main .mb-3.bg-light.rounded {
+            border: 1px solid rgba(216, 208, 195, 0.55);
+        }
+
+        .task-create-card {
+            border-radius: 14px;
+        }
+
+        .task-create-trigger {
+            width: auto;
+            align-self: flex-start;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 12px 20px;
+            border: none;
+            border-radius: 6px;
+            background: var(--brand-green);
+            color: #ffffff;
+            font-size: 14px;
+            font-weight: 600;
+            text-align: center;
+        }
+
+        .task-create-trigger:hover {
+            background: var(--brand-green-hover);
+        }
+
+        .task-create-trigger.btn-primary {
+            color: #ffffff !important;
+            background: var(--brand-green) !important;
+            border-color: var(--brand-green) !important;
+        }
+
+        .task-create-trigger.btn-primary:hover,
+        .task-create-trigger.btn-primary:focus {
+            color: #ffffff !important;
+            background: var(--brand-green-hover) !important;
+            border-color: var(--brand-green-hover) !important;
+        }
+
+        .kanban-task-card {
+            min-height: 0;
+            height: auto;
+        }
+
+        .projects-main .kanban-col {
+            max-height: calc(100% - 0px);
+        }
+
+        .projects-main .kanban-board-row {
+            flex-wrap: nowrap;
+        }
+
+        .projects-main .kanban-board-row > .col-md-4 {
+            display: flex;
+            min-height: 0;
+        }
+
+        .projects-main .kanban-board-row > .col-md-4 > .kanban-col {
+            flex: 1;
+        }
+
+        @media (max-width: 1100px) {
+            .projects-shell {
+                flex-direction: column;
+            }
+
+            .projects-sidebar {
+                position: static;
+                width: 100%;
+                min-width: 0;
+                flex-basis: auto;
+            }
+
+            .project-popup-backdrop {
+                justify-content: center;
+            }
+
+            .projects-main > .projects-board-card {
+                height: auto;
+            }
+
+            .projects-main .kanban-board-row {
+                flex-wrap: wrap;
+            }
+        }
+
+        @media (max-width: 860px) {
+            .projects-main > .projects-board-card {
+                height: auto;
+            }
+
+            .project-popup-card {
+                width: 100%;
+            }
         }
     </style>
 </head>
