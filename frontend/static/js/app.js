@@ -11,10 +11,6 @@ function apiFetch(path, options) {
             credentials: 'include',
         }),
     ).then(response => {
-        if (response.status === 401) {
-            window.location.replace('/login.html');
-            throw new Error('Authentication required');
-        }
 
         return response;
     });
@@ -279,7 +275,7 @@ function ProjectsView({ userId }) {
         setLoading(true);
         setError(null);
         try {
-            const res = await apiFetch('/api/projects');
+            const res = await apiFetch('/projects');
             const data = await res.json();
             if (!res.ok) throw new Error(data.error);
             setProjects(data);
@@ -298,7 +294,7 @@ function ProjectsView({ userId }) {
         setDetailLoading(true);
         try {
             const res = await apiFetch(
-                `/api/projects/${projId}`,
+                `/projects/${projId}`,
             );
             const data = await res.json();
             if (!res.ok) throw new Error(data.error);
@@ -324,7 +320,7 @@ function ProjectsView({ userId }) {
         e.preventDefault();
         setError(null);
         try {
-            const res = await apiFetch('/api/projects', {
+            const res = await apiFetch('/projects', {
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json',
@@ -357,7 +353,7 @@ function ProjectsView({ userId }) {
             if (taskColumnId) body.columnId = taskColumnId;
 
             const res = await apiFetch(
-                `/api/projects/${selectedProjectId}/tasks`,
+                `/projects/${selectedProjectId}/tasks`,
                 {
                     method: 'POST',
                     headers: {
@@ -432,7 +428,7 @@ function ProjectsView({ userId }) {
                 <Col md={4}>
                     <Card className="p-3 mb-3">
                         <h6 className="font-weight-bold mb-2">
-                            <i className="fas fa-plus-circle text-primary mr-1"></i> Nouveau Projet (POST /api/projects)
+                            <i className="fas fa-plus-circle text-primary mr-1"></i> Nouveau Projet (POST /projects)
                         </h6>
                         <Form onSubmit={handleCreateProject}>
                             <Form.Group className="mb-2">
@@ -463,7 +459,7 @@ function ProjectsView({ userId }) {
                     <Card className="p-3">
                         <div className="d-flex justify-content-between align-items-center mb-2">
                             <h6 className="font-weight-bold m-0">
-                                <i className="fas fa-folder-open text-warning mr-1"></i> Vos Projets (GET /api/projects)
+                                <i className="fas fa-folder-open text-warning mr-1"></i> Vos Projets (GET /projects)
                             </h6>
                             <Button size="sm" variant="link" onClick={fetchProjects} className="p-0">
                                 <i className="fas fa-sync-alt"></i>
@@ -499,7 +495,7 @@ function ProjectsView({ userId }) {
                     <Card className="p-3">
                         <div className="d-flex justify-content-between align-items-center mb-3">
                             <h6 className="font-weight-bold m-0">
-                                <i className="fas fa-th-large text-info mr-1"></i> Vue Projet & Colonnes (GET /api/projects/:id)
+                                <i className="fas fa-th-large text-info mr-1"></i> Vue Projet & Colonnes (GET /projects/:id)
                             </h6>
                             {detailLoading && <Spinner animation="border" size="sm" />}
                         </div>
@@ -578,7 +574,7 @@ function ProjectsView({ userId }) {
 
                                 <Card className="p-3 mt-3 bg-light border-0">
                                     <h6 className="font-weight-bold mb-2">
-                                        <i className="fas fa-plus-circle text-info mr-1"></i> Ajouter une Tâche (POST /api/projects/:projectId/tasks)
+                                        <i className="fas fa-plus-circle text-info mr-1"></i> Ajouter une Tâche (POST /projects/:projectId/tasks)
                                     </h6>
                                     <Form onSubmit={handleCreateTask}>
                                         <Row>

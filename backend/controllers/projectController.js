@@ -1,66 +1,105 @@
 const projectService = require('../services/projectService');
 
+function getAuthenticatedUserId(req) {
+    const userId = req.auth && req.auth.userId;
+
+    if (!userId) {
+        const error = new Error('Authentication required');
+        error.code = 'AUTHENTICATION_REQUIRED';
+        throw error;
+    }
+
+    return userId;
+}
+
+function handleError(res, error, message) {
+    if (error.code === 'AUTHENTICATION_REQUIRED') {
+        return res.status(401).json({
+            error: error.message,
+        });
+    }
+
+    if (
+        error.code === 'INVALID_NAME' ||
+        error.code === 'INVALID_DESCRIPTION' ||
+        error.code === 'INVALID_PROJECT_ID'
+    ) {
+        return res.status(400).json({
+            error: error.message,
+        });
+    }
+
+    if (error.code === 'PROJECT_NOT_FOUND') {
+        return res.status(404).json({
+            error: 'Project not found',
+        });
+    }
+
+    console.error(message, error);
+
+    return res.status(500).json({
+        error: message,
+    });
+}
+
 async function create(req, res) {
     try {
-        const userId = req.user?.id;
+        const userId = getAuthenticatedUserId(req);
         const { name, description } = req.body || {};
 
-        const project = await projectService.createProject(userId, { name, description });
+        const project = await projectService.createProject(
+            userId,
+            {
+                name,
+                description,
+            },
+        );
 
         return res.status(201).json(project);
     } catch (error) {
-        if (error.code === 'INVALID_NAME' || error.code === 'INVALID_DESCRIPTION') {
-            return res.status(400).json({
-                error: error.message,
-            });
-        }
-
-        console.error('Failed to create project:', error);
-        return res.status(500).json({
-            error: 'Failed to create project',
-        });
+        return handleError(
+            res,
+            error,
+            'Failed to create project',
+        );
     }
 }
 
 async function getAll(req, res) {
     try {
-        const userId = req.user?.id;
-        const projects = await projectService.getProjects(userId);
+        const userId = getAuthenticatedUserId(req);
+
+        const projects = await projectService.getProjects(
+            userId,
+        );
 
         return res.status(200).json(projects);
     } catch (error) {
-        console.error('Failed to get projects:', error);
-        return res.status(500).json({
-            error: 'Failed to retrieve projects',
-        });
+        return handleError(
+            res,
+            error,
+            'Failed to retrieve projects',
+        );
     }
 }
 
 async function getById(req, res) {
     try {
-        const userId = req.user?.id;
+        const userId = getAuthenticatedUserId(req);
         const { id } = req.params;
 
-        const project = await projectService.getProjectById(userId, id);
+        const project = await projectService.getProjectById(
+            userId,
+            id,
+        );
 
         return res.status(200).json(project);
     } catch (error) {
-        if (error.code === 'PROJECT_NOT_FOUND') {
-            return res.status(404).json({
-                error: 'Project not found',
-            });
-        }
-
-        if (error.code === 'INVALID_PROJECT_ID') {
-            return res.status(400).json({
-                error: error.message,
-            });
-        }
-
-        console.error('Failed to get project by id:', error);
-        return res.status(500).json({
-            error: 'Failed to retrieve project',
-        });
+        return handleError(
+            res,
+            error,
+            'Failed to retrieve project',
+        );
     }
 }
 

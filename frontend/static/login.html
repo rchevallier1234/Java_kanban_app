@@ -187,22 +187,6 @@
         const submitButton =
             form.querySelector('button[type="submit"]');
 
-        async function redirectAuthenticatedUser() {
-            try {
-                const response = await fetch(
-                    `${API_BASE}/auth/me`,
-                    {
-                        credentials: 'include',
-                    },
-                );
-
-                if (response.ok) {
-                    window.location.replace('/kanban.html');
-                }
-            } catch {
-                return;
-            }
-        }
 
         form.addEventListener(
             'submit',
@@ -263,7 +247,6 @@
             },
         );
 
-        redirectAuthenticatedUser();
     </script>
 </body>
 </html>

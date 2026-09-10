@@ -12,6 +12,7 @@ const getItems = require('./routes/getItems');
 const addItem = require('./routes/addItem');
 const updateItem = require('./routes/updateItem');
 const deleteItem = require('./routes/deleteItem');
+const projectRoutes = require('./routes/projectRoute')
 
 const app = express();
 
@@ -64,10 +65,12 @@ app.use(
 );
 
 app.use('/auth', authRoutes);
+app.use('/projects', projectRoutes);
 
 app.get('/items', requireAuth, getItems);
 app.post('/items', requireAuth, addItem);
 app.put('/items/:id', requireAuth, updateItem);
 app.delete('/items/:id', requireAuth, deleteItem);
+
 
 module.exports = app;
