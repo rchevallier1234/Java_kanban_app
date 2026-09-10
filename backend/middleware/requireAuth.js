@@ -15,6 +15,9 @@ function requireAuth(req, res, next) {
         req.auth = {
             userId: payload.sub,
         };
+        req.user = {
+            id: payload.sub,
+        };
 
         return next();
     } catch {

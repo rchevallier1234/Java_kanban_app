@@ -5,57 +5,10 @@ require('dotenv').config({
     path: path.join(__dirname, '..', '.env'),
 });
 
-const cors = require('cors');
-const express = require('express');
-const cookieParser = require('cookie-parser');
-const swaggerUi = require('swagger-ui-express');
-const YAML = require('yaml');
-
 const db = require('./db');
-const authRoutes = require('./routes/authRoute');
-const requireAuth = require('./middleware/requireAuth');
-const getItems = require('./routes/getItems');
-const addItem = require('./routes/addItem');
-const updateItem = require('./routes/updateItem');
-const deleteItem = require('./routes/deleteItem');
 const app = require('./app');
 
 const port = Number(process.env.PORT || 3000);
-
-const openApiPath = path.join(
-    __dirname,
-    'docs',
-    'swaggerApi.yaml',
-);
-
-const openApiDocument = YAML.parse(
-    fs.readFileSync(openApiPath, 'utf8'),
-);
-
-
-app.use(express.json());
-app.use(cookieParser());
-
-app.use('/auth', authRoutes);
-
-app.get('/api-docs.json', (req, res) => {
-    return res.status(200).json(openApiDocument);
-});
-
-app.use(
-    '/api-docs',
-    swaggerUi.serve,
-    swaggerUi.setup(openApiDocument, {
-        customSiteTitle: 'Todo Kanban API',
-        customCss: '.swagger-ui .topbar { display: none }',
-    }),
-);
-
-
-app.get('/items', requireAuth, getItems);
-app.post('/items', requireAuth, addItem);
-app.put('/items/:id', requireAuth, updateItem);
-app.delete('/items/:id', requireAuth, deleteItem);
 
 async function startServer() {
     try {
