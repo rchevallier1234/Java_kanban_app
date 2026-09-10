@@ -67,6 +67,53 @@ async function updateStatus(req, res) {
     }
 }
 
+async function update(req, res) {
+    try {
+        const userId = req.user?.id;
+        const { id } = req.params;
+        const payload = req.body;
+
+        if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
+            return res.status(400).json({
+                error: 'Request body must be an object',
+            });
+        }
+
+        const allowedKeys = ['title', 'description'];
+        const payloadKeys = Object.keys(payload);
+        if (payloadKeys.length === 0 || payloadKeys.some(key => !allowedKeys.includes(key))) {
+            return res.status(400).json({
+                error: 'Only title and description can be updated',
+            });
+        }
+
+        const { title, description } = payload;
+        const task = await taskService.updateTask(userId, id, { title, description });
+        return res.status(200).json(task);
+    } catch (error) {
+        if (
+            error.code === 'INVALID_TASK_ID' ||
+            error.code === 'INVALID_TITLE' ||
+            error.code === 'INVALID_DESCRIPTION'
+        ) {
+            return res.status(400).json({
+                error: error.message,
+            });
+        }
+
+        if (error.code === 'TASK_NOT_FOUND') {
+            return res.status(404).json({
+                error: 'Task not found',
+            });
+        }
+
+        console.error('Failed to update task:', error);
+        return res.status(500).json({
+            error: 'Failed to update task',
+        });
+    }
+}
+
 async function remove(req, res) {
     try {
         const userId = req.user?.id;
@@ -96,6 +143,7 @@ async function remove(req, res) {
 
 module.exports = {
     create,
+    update,
     updateStatus,
     remove,
 };

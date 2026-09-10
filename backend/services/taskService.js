@@ -115,6 +115,47 @@ async function updateTaskStatus(userId, taskId, columnId, repo = getKanbanRepo()
     return updatedTask;
 }
 
+async function updateTask(userId, taskId, { title, description }, repo = getKanbanRepo()) {
+    if (!taskId || typeof taskId !== 'string') {
+        const error = new Error('Task ID is required');
+        error.code = 'INVALID_TASK_ID';
+        throw error;
+    }
+
+    if (title !== undefined && (typeof title !== 'string' || title.trim() === '')) {
+        const error = new Error('Task title is required and must be non-empty');
+        error.code = 'INVALID_TITLE';
+        throw error;
+    }
+
+    if (description !== null && description !== undefined && typeof description !== 'string') {
+        const error = new Error('Task description must be a string if provided');
+        error.code = 'INVALID_DESCRIPTION';
+        throw error;
+    }
+
+    const task = await repo.getTask(taskId);
+    if (!task) {
+        const error = new Error('Task not found');
+        error.code = 'TASK_NOT_FOUND';
+        throw error;
+    }
+
+    const project = await repo.getProject(task.project_id);
+    if (!project || project.owner_id !== userId) {
+        const error = new Error('Task not found');
+        error.code = 'TASK_NOT_FOUND';
+        throw error;
+    }
+
+    const updatedTask = await repo.updateTask(taskId, {
+        title: title !== undefined ? title.trim() : task.title,
+        description: description !== null && description !== undefined ? description.trim() : task.description,
+    });
+
+    return updatedTask;
+}
+
 async function deleteTask(userId, taskId, repo = getKanbanRepo()) {
     if (!taskId || typeof taskId !== 'string') {
         const error = new Error('Task ID is required');
@@ -142,6 +183,7 @@ async function deleteTask(userId, taskId, repo = getKanbanRepo()) {
 
 module.exports = {
     createTask,
+    updateTask,
     updateTaskStatus,
     deleteTask,
     getKanbanRepo,
