@@ -1,7 +1,7 @@
 const projectService = require('../services/projectService');
 
 function getAuthenticatedUserId(req) {
-    const userId = req.auth && req.auth.userId;
+    const userId = (req.auth && req.auth.userId) || (req.user && req.user.id);
 
     if (!userId) {
         const error = new Error('Authentication required');
