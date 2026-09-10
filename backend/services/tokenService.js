@@ -1,7 +1,7 @@
 const jwt = require('jsonwebtoken');
 
 function getJwtSecret() {
-    const secret = process.env.JWT_SECRET;
+    const secret = process.env.JWT_SECRET || (process.env.NODE_ENV !== 'production' ? 'dev-jwt-secret-fallback' : undefined);
 
     if (!secret) {
         throw new Error('JWT_SECRET is required');
