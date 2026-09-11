@@ -66,7 +66,10 @@ async function loginUser(email, password) {
         throw error;
     }
 
-    const user = await db.authenticateUser(email, password);
+    const user = await db.authenticateUser(
+        email.trim().toLowerCase(),
+        password,
+    );
 
     if (!user) {
         const error = new Error('Invalid email or password');

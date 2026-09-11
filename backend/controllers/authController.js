@@ -1,4 +1,5 @@
 const authService = require('../services/authService');
+const tokenService = require('../services/tokenService');
 
 async function register(req, res) {
     try {
@@ -39,11 +40,35 @@ async function register(req, res) {
     }
 }
 
+const AUTH_COOKIE = 'access_token';
+const COOKIE_MAX_AGE = 24 * 60 * 60 * 1000;
+
+function getCookieOptions() {
+    return {
+        httpOnly: true,
+        secure: process.env.NODE_ENV === 'production',
+        sameSite: 'lax',
+        maxAge: COOKIE_MAX_AGE,
+        path: '/',
+    };
+}
+
 async function login(req, res) {
     try {
         const { email, password } = req.body;
 
-        const user = await authService.loginUser(email, password);
+        const user = await authService.loginUser(
+            email,
+            password,
+        );
+
+        const token = tokenService.createAccessToken(user);
+
+        res.cookie(
+            AUTH_COOKIE,
+            token,
+            getCookieOptions(),
+        );
 
         return res.status(200).json({
             user,
@@ -72,7 +97,19 @@ async function login(req, res) {
     }
 }
 
+function logout(req, res) {
+    res.clearCookie(AUTH_COOKIE, {
+        httpOnly: true,
+        secure: process.env.NODE_ENV === 'production',
+        sameSite: 'lax',
+        path: '/',
+    });
+
+    return res.status(204).send();
+}
+
 module.exports = {
     register,
     login,
+    logout,
 };

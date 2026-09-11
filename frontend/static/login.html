@@ -1,102 +1,252 @@
 <!doctype html>
 <html lang="fr">
 <head>
-<meta charset="UTF-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>Connexion</title>
-<style>
-  * { box-sizing: border-box; }
-  body {
-    margin: 0;
-    min-height: 100vh;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    background: #F6F5F1;
-    font-family: system-ui, sans-serif;
-    color: #1C2B3A;
-  }
-  .card {
-    width: 100%;
-    max-width: 360px;
-    background: #FFFFFF;
-    border: 1px solid #DDD9CF;
-    border-radius: 8px;
-    padding: 32px;
-    margin: 24px;
-  }
-  h1 { font-size: 20px; margin: 0 0 20px; }
-  form { display: flex; flex-direction: column; gap: 14px; }
-  label { font-size: 13px; font-weight: 500; margin-bottom: 4px; display: block; }
-  input {
-    width: 100%;
-    padding: 10px 12px;
-    border: 1px solid #DDD9CF;
-    border-radius: 6px;
-    font-size: 14px;
-  }
-  button {
-    margin-top: 4px;
-    padding: 11px;
-    border: none;
-    border-radius: 6px;
-    background: #2F6F5E;
-    color: #fff;
-    font-size: 14px;
-    font-weight: 600;
-    cursor: pointer;
-  }
-  #banner { display: none; margin-top: 12px; font-size: 13px; color: #B23A2E; }
-</style>
+    <meta charset="UTF-8">
+    <meta
+        name="viewport"
+        content="width=device-width, initial-scale=1.0"
+    >
+    <title>Atelier — Connexion</title>
+
+    <style>
+        * {
+            box-sizing: border-box;
+        }
+
+        body {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            min-height: 100vh;
+            margin: 0;
+            color: #1c2b3a;
+            background: #f6f5f1;
+            font-family: system-ui, sans-serif;
+        }
+
+        .card {
+            width: 100%;
+            max-width: 360px;
+            margin: 24px;
+            padding: 32px;
+            background: #ffffff;
+            border: 1px solid #ddd9cf;
+            border-radius: 8px;
+        }
+
+        .logo {
+            display: inline-block;
+            margin-bottom: 24px;
+            color: #1c2b3a;
+            font-size: 18px;
+            font-weight: 700;
+            text-decoration: none;
+        }
+
+        h1 {
+            margin: 0 0 20px;
+            font-size: 20px;
+        }
+
+        form {
+            display: flex;
+            flex-direction: column;
+            gap: 14px;
+        }
+
+        label {
+            display: block;
+            margin-bottom: 4px;
+            font-size: 13px;
+            font-weight: 500;
+        }
+
+        input {
+            width: 100%;
+            padding: 10px 12px;
+            border: 1px solid #ddd9cf;
+            border-radius: 6px;
+            font-size: 14px;
+        }
+
+        input:focus {
+            border-color: #2f6f5e;
+            outline: none;
+            box-shadow: 0 0 0 3px rgba(47, 111, 94, 0.15);
+        }
+
+        button {
+            margin-top: 4px;
+            padding: 11px;
+            color: #ffffff;
+            background: #2f6f5e;
+            border: none;
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 14px;
+            font-weight: 600;
+        }
+
+        button:hover {
+            background: #24594b;
+        }
+
+        button:disabled {
+            cursor: not-allowed;
+            opacity: 0.6;
+        }
+
+        #banner {
+            display: none;
+            margin-top: 12px;
+            color: #b23a2e;
+            font-size: 13px;
+        }
+
+        .footer-link {
+            margin: 20px 0 0;
+            color: #6b7785;
+            font-size: 13px;
+            text-align: center;
+        }
+
+        .footer-link a {
+            color: #2f6f5e;
+            font-weight: 600;
+            text-decoration: none;
+        }
+
+        .footer-link a:hover {
+            text-decoration: underline;
+        }
+    </style>
 </head>
+
 <body>
+    <div class="card">
+        <a class="logo" href="/index.html">
+            Atelier
+        </a>
 
-  <div class="card">
-    <h1>Connexion</h1>
-    <form id="login-form">
-      <div>
-        <label for="email">Adresse e-mail</label>
-        <input type="email" id="email" name="email" required />
-      </div>
-      <div>
-        <label for="password">Mot de passe</label>
-        <input type="password" id="password" name="password" required />
-      </div>
-      <button type="submit">Se connecter</button>
-      <p id="banner"></p>
-    </form>
-  </div>
+        <h1>Connexion</h1>
 
-  <script>
-    const API_BASE = (typeof window !== 'undefined' && window.API_URL)
-      ? window.API_URL
-      : (window.location.port === '3000' ? '' : 'http://localhost:3000');
+        <form id="login-form">
+            <div>
+                <label for="email">
+                    Adresse e-mail
+                </label>
 
-    document.getElementById('login-form').addEventListener('submit', async (e) => {
-      e.preventDefault();
-      const banner = document.getElementById('banner');
-      banner.style.display = 'none';
+                <input
+                    type="email"
+                    id="email"
+                    name="email"
+                    autocomplete="email"
+                    required
+                >
+            </div>
 
-      const payload = {
-        email: document.getElementById('email').value.trim(),
-        password: document.getElementById('password').value,
-      };
+            <div>
+                <label for="password">
+                    Mot de passe
+                </label>
 
-      try {
-        // TODO: adapter l'URL une fois l'API d'auth en place (ex: POST /api/login)
-        const res = await fetch(`${API_BASE}/api/login`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(payload),
-        });
-        if (!res.ok) throw new Error('Identifiants incorrects.');
-        window.location.href = '/';
-      } catch (err) {
-        banner.textContent = err.message || 'Erreur de connexion.';
-        banner.style.display = 'block';
-      }
-    });
-  </script>
+                <input
+                    type="password"
+                    id="password"
+                    name="password"
+                    autocomplete="current-password"
+                    required
+                >
+            </div>
 
+            <button type="submit">
+                Se connecter
+            </button>
+
+            <p id="banner"></p>
+        </form>
+
+        <p class="footer-link">
+            Pas encore de compte ?
+            <a href="/signup-atelier.html">
+                Créer un compte
+            </a>
+        </p>
+    </div>
+
+    <script src="/js/config.js"></script>
+
+    <script>
+        const API_BASE =
+            window.APP_CONFIG.API_BASE_URL;
+
+        const form =
+            document.getElementById('login-form');
+        const banner =
+            document.getElementById('banner');
+        const submitButton =
+            form.querySelector('button[type="submit"]');
+
+
+        form.addEventListener(
+            'submit',
+            async event => {
+                event.preventDefault();
+
+                banner.style.display = 'none';
+                banner.textContent = '';
+                submitButton.disabled = true;
+                submitButton.textContent =
+                    'Connexion en cours…';
+
+                const payload = {
+                    email: document
+                        .getElementById('email')
+                        .value
+                        .trim(),
+                    password: document
+                        .getElementById('password')
+                        .value,
+                };
+
+                try {
+                    const response = await fetch(
+                        `${API_BASE}/auth/login`,
+                        {
+                            method: 'POST',
+                            credentials: 'include',
+                            headers: {
+                                'Content-Type':
+                                    'application/json',
+                            },
+                            body: JSON.stringify(payload),
+                        },
+                    );
+
+                    const data = await response
+                        .json()
+                        .catch(() => ({}));
+
+                    if (!response.ok) {
+                        throw new Error(
+                            data.error ||
+                            'Adresse e-mail ou mot de passe incorrect.',
+                        );
+                    }
+
+                    window.location.replace('/kanban.html');
+                } catch (error) {
+                    banner.textContent =
+                        error.message ||
+                        'Une erreur de connexion est survenue.';
+                    banner.style.display = 'block';
+                    submitButton.disabled = false;
+                    submitButton.textContent =
+                        'Se connecter';
+                }
+            },
+        );
+
+    </script>
 </body>
 </html>

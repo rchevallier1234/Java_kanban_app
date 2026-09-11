@@ -6,6 +6,7 @@ const router = express.Router();
 
 router.use(requireAuth);
 
+router.patch('/:id', taskController.update);
 router.patch('/:id/status', taskController.updateStatus);
 router.delete('/:id', taskController.remove);
 

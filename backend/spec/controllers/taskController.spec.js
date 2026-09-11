@@ -158,6 +158,81 @@ describe('taskController unit tests', () => {
         });
     });
 
+    describe('PATCH /api/tasks/:id (update)', () => {
+        test('returns 200 OK and updated task', async () => {
+            req.params = { id: 'task-1' };
+            req.body = { title: 'Updated title', description: 'Updated description' };
+
+            const updatedTask = { id: 'task-1', title: 'Updated title', description: 'Updated description' };
+            taskService.updateTask.mockResolvedValue(updatedTask);
+
+            await taskController.update(req, res);
+
+            expect(taskService.updateTask).toHaveBeenCalledWith('user-123', 'task-1', {
+                title: 'Updated title',
+                description: 'Updated description',
+            });
+            expect(res.status).toHaveBeenCalledWith(200);
+            expect(res.json).toHaveBeenCalledWith(updatedTask);
+        });
+
+        test('returns 400 Bad Request when payload is empty or contains invalid keys', async () => {
+            req.params = { id: 'task-1' };
+            req.body = {};
+
+            await taskController.update(req, res);
+
+            expect(res.status).toHaveBeenCalledWith(400);
+            expect(res.json).toHaveBeenCalledWith({ error: 'Only title and description can be updated' });
+
+            req.body = { title: 'Valid', columnId: 'forbidden' };
+            await taskController.update(req, res);
+
+            expect(res.status).toHaveBeenCalledWith(400);
+            expect(res.json).toHaveBeenCalledWith({ error: 'Only title and description can be updated' });
+        });
+
+        test('returns 400 Bad Request for invalid title or description', async () => {
+            req.params = { id: 'task-1' };
+            req.body = { title: '   ' };
+
+            const err = new Error('Task title is required and must be non-empty');
+            err.code = 'INVALID_TITLE';
+            taskService.updateTask.mockRejectedValue(err);
+
+            await taskController.update(req, res);
+
+            expect(res.status).toHaveBeenCalledWith(400);
+            expect(res.json).toHaveBeenCalledWith({ error: 'Task title is required and must be non-empty' });
+        });
+
+        test('returns 404 Not Found when task is not found or inaccessible', async () => {
+            req.params = { id: 'ghost-task' };
+            req.body = { title: 'New' };
+
+            const err = new Error('Task not found');
+            err.code = 'TASK_NOT_FOUND';
+            taskService.updateTask.mockRejectedValue(err);
+
+            await taskController.update(req, res);
+
+            expect(res.status).toHaveBeenCalledWith(404);
+            expect(res.json).toHaveBeenCalledWith({ error: 'Task not found' });
+        });
+
+        test('returns 500 on unexpected error', async () => {
+            req.params = { id: 'task-1' };
+            req.body = { title: 'Updated title' };
+
+            taskService.updateTask.mockRejectedValue(new Error('Crash'));
+
+            await taskController.update(req, res);
+
+            expect(res.status).toHaveBeenCalledWith(500);
+            expect(res.json).toHaveBeenCalledWith({ error: 'Failed to update task' });
+        });
+    });
+
     describe('DELETE /api/tasks/:id (remove)', () => {
         test('returns 204 No Content on successful deletion', async () => {
             req.params = { id: 'task-1' };

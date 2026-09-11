@@ -165,6 +165,26 @@ class KanbanRepository {
         return this.getTask(id);
     }
 
+    async updateTask(id, { title, description = null }) {
+        if (!id) {
+            throw new Error('Task id is required');
+        }
+        if (!title) {
+            throw new Error('Task title is required');
+        }
+
+        const [result] = await this._execute(
+            'UPDATE tasks SET title = ?, description = ? WHERE id = ?',
+            [title, description, id],
+        );
+        const affected = result && (result.affectedRows > 0 || result.changes > 0);
+        if (!affected) {
+            return null;
+        }
+
+        return this.getTask(id);
+    }
+
     async deleteTask(id) {
         const [result] = await this._execute('DELETE FROM tasks WHERE id = ?', [id]);
         return (result && (result.affectedRows > 0 || result.changes > 0)) || false;

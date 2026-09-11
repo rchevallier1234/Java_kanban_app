@@ -1,8 +1,8 @@
+const fs = require('node:fs');
 const path = require('node:path');
 
 require('dotenv').config({
     path: path.join(__dirname, '..', '.env'),
-    override: false,
 });
 
 const db = require('./db');
@@ -16,6 +16,9 @@ async function startServer() {
 
         app.listen(port, () => {
             console.log(`Server listening on port ${port}`);
+            console.log(
+                `API documentation available at http://localhost:${port}/api-docs`,
+            );
         });
     } catch (error) {
         console.error('Failed to start server:', error);

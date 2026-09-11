@@ -202,6 +202,80 @@ describe('taskService unit tests', () => {
         });
     });
 
+    describe('updateTask', () => {
+        let task1;
+
+        beforeEach(async () => {
+            task1 = await repo.createTask({
+                project_id: project1.id,
+                column_id: column1A.id,
+                title: 'Task to edit',
+                description: 'old description',
+            });
+        });
+
+        test('updates task title and description for the project owner', async () => {
+            const updated = await taskService.updateTask(
+                user1.id,
+                task1.id,
+                { title: 'Updated title', description: 'Updated description' },
+                repo,
+            );
+
+            expect(updated.id).toBe(task1.id);
+            expect(updated.title).toBe('Updated title');
+            expect(updated.description).toBe('Updated description');
+
+            const dbTask = await repo.getTask(task1.id);
+            expect(dbTask.title).toBe('Updated title');
+            expect(dbTask.description).toBe('Updated description');
+        });
+
+        test('updates only the description when title is omitted', async () => {
+            const updated = await taskService.updateTask(
+                user1.id,
+                task1.id,
+                { description: 'Only description updated' },
+                repo,
+            );
+
+            expect(updated.title).toBe('Task to edit');
+            expect(updated.description).toBe('Only description updated');
+        });
+
+        test('throws INVALID_TASK_ID when taskId is missing or invalid', async () => {
+            await expect(
+                taskService.updateTask(user1.id, null, { title: 'Updated' }, repo),
+            ).rejects.toThrow('Task ID is required');
+        });
+
+        test('throws INVALID_TITLE when title is empty or missing', async () => {
+            await expect(
+                taskService.updateTask(user1.id, task1.id, { title: '' }, repo),
+            ).rejects.toThrow('Task title is required and must be non-empty');
+
+            await expect(
+                taskService.updateTask(user1.id, task1.id, { title: '   ' }, repo),
+            ).rejects.toThrow('Task title is required and must be non-empty');
+        });
+
+        test('throws INVALID_DESCRIPTION when description is not a string', async () => {
+            await expect(
+                taskService.updateTask(user1.id, task1.id, { title: 'Updated', description: 42 }, repo),
+            ).rejects.toThrow('Task description must be a string if provided');
+        });
+
+        test('throws TASK_NOT_FOUND when task does not exist or belongs to another user', async () => {
+            await expect(
+                taskService.updateTask(user1.id, 'fake-task-id', { title: 'Updated' }, repo),
+            ).rejects.toThrow('Task not found');
+
+            await expect(
+                taskService.updateTask(user2.id, task1.id, { title: 'Updated' }, repo),
+            ).rejects.toThrow('Task not found');
+        });
+    });
+
     describe('deleteTask', () => {
         let task1;
 

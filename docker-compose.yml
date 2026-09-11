@@ -20,6 +20,8 @@ services:
       NODE_ENV: production
       NODE_OPTIONS: --dns-result-order=ipv4first
       FRONTEND_ORIGIN: http://localhost:3001
+      JWT_SECRET: ${JWT_SECRET:-super-secret-jwt-key-for-dev}
+      JWT_EXPIRES_IN: ${JWT_EXPIRES_IN:-1h}
       MYSQL_HOST: mysql
       MYSQL_PORT: 3306
       MYSQL_USER: ${MYSQL_USER:-root}
