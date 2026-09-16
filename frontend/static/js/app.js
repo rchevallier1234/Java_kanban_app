@@ -16,6 +16,9 @@ function App() {
     var _useState3 = useState(true);
     var sessionLoading = _useState3[0];
     var setSessionLoading = _useState3[1];
+    var _useState4 = useState(false);
+    var showProfileModal = _useState4[0];
+    var setShowProfileModal = _useState4[1];
 
     useEffect(() => {
         apiFetch('/auth/me')
@@ -73,7 +76,13 @@ function App() {
                 <div>
                     {userId ? (
                         <div className="d-flex align-items-center">
-                            <span className="user-badge mr-3">
+                            <span
+                                className="user-badge mr-3"
+                                role="button"
+                                tabIndex={0}
+                                title="Modifier mon profil"
+                                onClick={function () { return setShowProfileModal(true); }}
+                            >
                                 <i className="fas fa-user mr-1"></i> {userEmail || userId.slice(0, 8)}
                             </span>
                             <Button size="sm" variant="outline-danger" onClick={handleLogout}>
@@ -97,6 +106,17 @@ function App() {
                     <ProjectsView userId={userId} />
                 )}
             </Container>
+
+            {showProfileModal && (
+                <ProfileModal
+                    currentEmail={userEmail}
+                    onClose={function () { return setShowProfileModal(false); }}
+                    onUpdated={function (user) {
+                        setUserEmail(user.email || userEmail);
+                        setShowProfileModal(false);
+                    }}
+                />
+            )}
         </div>
     );
 }
