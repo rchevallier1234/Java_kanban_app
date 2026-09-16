@@ -9,7 +9,9 @@
     "start": "node index.js",
     "lint": "eslint .",
     "test": "jest --detectOpenHandles",
-    "coverage": "jest --detectOpenHandles --coverage"
+    "coverage": "jest --detectOpenHandles --coverage",
+    "seed:legacy-sqlite": "node db/migration/create-sqlite-db.js",
+    "migrate:legacy-data": "node db/migration/migrate-sqlite-to-mysql.js"  
   },
   "dependencies": {
     "bcrypt": "^6.0.0",
@@ -18,7 +20,8 @@
     "dotenv": "^17.4.2",
     "express": "^5.2.1",
     "jsonwebtoken": "^9.0.3",
-    "mysql2": "^3.16.1",
+    "mysql2": "^3.24.4",
+    "sqlite3": "^6.0.1",
     "swagger-ui-express": "^5.0.1",
     "uuid": "^13.0.2",
     "wait-port": "^1.1.0",
