@@ -124,6 +124,13 @@
             background: rgba(18, 48, 75, 0.26);
         }
 
+        .kanban-col-content-drag-over {
+            outline: 2px dashed rgba(47, 111, 94, 0.45);
+            outline-offset: -4px;
+            border-radius: 10px;
+            background: rgba(47, 111, 94, 0.06);
+        }
+
         .kanban-col-title {
             display: flex;
             justify-content: space-between;
@@ -160,6 +167,15 @@
             border: 1px solid rgba(216, 208, 195, 0.95) !important;
             border-radius: 12px;
             box-shadow: 0 1px 1px rgba(18, 48, 75, 0.06) !important;
+            cursor: grab;
+        }
+
+        .kanban-task-card:active {
+            cursor: grabbing;
+        }
+
+        .kanban-task-dragging {
+            opacity: 0.45;
         }
 
         .kanban-task-title {

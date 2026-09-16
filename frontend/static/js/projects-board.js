@@ -60,6 +60,12 @@ function ProjectsView(props) {
     var _useState16 = useState(null);
     var editingTask = _useState16[0];
     var setEditingTask = _useState16[1];
+    var _useState17 = useState(null);
+    var draggedTaskId = _useState17[0];
+    var setDraggedTaskId = _useState17[1];
+    var _useState18 = useState(null);
+    var dragOverColumnId = _useState18[0];
+    var setDragOverColumnId = _useState18[1];
 
     var fetchProjects = useCallback(function () {
         setLoading(true);
@@ -317,6 +323,55 @@ function ProjectsView(props) {
             });
     }
 
+    function handleTaskDragStart(e, task) {
+        setDraggedTaskId(task.id);
+        e.dataTransfer.effectAllowed = 'move';
+        e.dataTransfer.setData('text/plain', task.id);
+    }
+
+    function handleTaskDragEnd() {
+        setDraggedTaskId(null);
+        setDragOverColumnId(null);
+    }
+
+    function handleColumnDragOver(e, columnId) {
+        e.preventDefault();
+        e.dataTransfer.dropEffect = 'move';
+
+        if (dragOverColumnId !== columnId) {
+            setDragOverColumnId(columnId);
+        }
+    }
+
+    function handleColumnDragLeave(columnId) {
+        setDragOverColumnId(function (current) {
+            return current === columnId ? null : current;
+        });
+    }
+
+    function handleColumnDrop(e, column) {
+        e.preventDefault();
+
+        var taskId = e.dataTransfer.getData('text/plain') || draggedTaskId;
+
+        setDragOverColumnId(null);
+        setDraggedTaskId(null);
+
+        if (!taskId) {
+            return;
+        }
+
+        var alreadyInColumn = (column.tasks || []).some(function (task) {
+            return task.id === taskId;
+        });
+
+        if (alreadyInColumn) {
+            return;
+        }
+
+        handleUpdateTaskStatus(taskId, column.id);
+    }
+
     function handleDeleteTask(taskId) {
         setError(null);
 
@@ -474,7 +529,12 @@ function ProjectsView(props) {
                                                         <Badge variant="secondary">{(column.tasks || []).length}</Badge>
                                                     </div>
 
-                                                    <div className="kanban-col-content">
+                                                    <div
+                                                        className={`kanban-col-content ${dragOverColumnId === column.id ? 'kanban-col-content-drag-over' : ''}`}
+                                                        onDragOver={function (e) { return handleColumnDragOver(e, column.id); }}
+                                                        onDragLeave={function () { return handleColumnDragLeave(column.id); }}
+                                                        onDrop={function (e) { return handleColumnDrop(e, column); }}
+                                                    >
                                                         {(column.tasks || []).length === 0 ? (
                                                             <div className="text-muted text-center small mt-3" style={{ opacity: 0.7 }}>
                                                                 Aucune tâche
@@ -482,7 +542,13 @@ function ProjectsView(props) {
                                                         ) : (
                                                             column.tasks.map(function (task) {
                                                                 return (
-                                                                    <Card key={task.id} className="kanban-task-card p-2 mb-2 border-0">
+                                                                    <Card
+                                                                        key={task.id}
+                                                                        className={`kanban-task-card p-2 mb-2 border-0 ${draggedTaskId === task.id ? 'kanban-task-dragging' : ''}`}
+                                                                        draggable
+                                                                        onDragStart={function (e) { return handleTaskDragStart(e, task); }}
+                                                                        onDragEnd={handleTaskDragEnd}
+                                                                    >
                                                                         <div className="d-flex justify-content-between align-items-start">
                                                                             <div className="kanban-task-title">{task.title}</div>
                                                                             <div className="d-flex align-items-center">
