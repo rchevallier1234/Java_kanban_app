@@ -1,8 +1,6 @@
 var useState = React.useState;
 var useEffect = React.useEffect;
 var useCallback = React.useCallback;
-var Row = ReactBootstrap.Row;
-var Col = ReactBootstrap.Col;
 var Card = ReactBootstrap.Card;
 var Button = ReactBootstrap.Button;
 var Form = ReactBootstrap.Form;
@@ -60,6 +58,27 @@ function ProjectsView(props) {
     var _useState16 = useState(null);
     var editingTask = _useState16[0];
     var setEditingTask = _useState16[1];
+    var _useState17 = useState(false);
+    var showAddColumn = _useState17[0];
+    var setShowAddColumn = _useState17[1];
+    var _useState18 = useState('');
+    var newColumnName = _useState18[0];
+    var setNewColumnName = _useState18[1];
+    var _useState19 = useState(false);
+    var columnSubmitting = _useState19[0];
+    var setColumnSubmitting = _useState19[1];
+    var _useState20 = useState(null);
+    var editingColumnId = _useState20[0];
+    var setEditingColumnId = _useState20[1];
+    var _useState21 = useState('');
+    var editingColumnName = _useState21[0];
+    var setEditingColumnName = _useState21[1];
+    var _useState22 = useState(null);
+    var draggedColumnId = _useState22[0];
+    var setDraggedColumnId = _useState22[1];
+    var _useState23 = useState(null);
+    var columnDragOverId = _useState23[0];
+    var setColumnDragOverId = _useState23[1];
 
     var fetchProjects = useCallback(function () {
         setLoading(true);
@@ -339,6 +358,235 @@ function ProjectsView(props) {
             });
     }
 
+    function handleCreateColumn(e) {
+        e.preventDefault();
+
+        if (!selectedProjectId || !newColumnName.trim()) {
+            return;
+        }
+
+        setColumnSubmitting(true);
+        setError(null);
+
+        apiFetch(`/projects/${selectedProjectId}/columns`, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+            },
+            body: JSON.stringify({ name: newColumnName.trim() }),
+        })
+            .then(function (res) {
+                return res.json().then(function (data) {
+                    return { res: res, data: data };
+                });
+            })
+            .then(function (_ref6) {
+                var res = _ref6.res;
+                var data = _ref6.data;
+
+                if (!res.ok) {
+                    throw new Error(data.error || 'Impossible de créer la colonne');
+                }
+
+                setNewColumnName('');
+                setShowAddColumn(false);
+                return fetchProjectDetails(selectedProjectId);
+            })
+            .catch(function (err) {
+                setError(err.message);
+            })
+            .finally(function () {
+                setColumnSubmitting(false);
+            });
+    }
+
+    function startEditColumn(column) {
+        setEditingColumnId(column.id);
+        setEditingColumnName(column.name);
+    }
+
+    function cancelEditColumn() {
+        setEditingColumnId(null);
+        setEditingColumnName('');
+    }
+
+    function handleRenameColumn(e) {
+        if (e && e.preventDefault) {
+            e.preventDefault();
+        }
+
+        if (!editingColumnId || !editingColumnName.trim()) {
+            cancelEditColumn();
+            return;
+        }
+
+        var columnId = editingColumnId;
+        var trimmedName = editingColumnName.trim();
+
+        setError(null);
+
+        apiFetch(`/api/columns/${columnId}`, {
+            method: 'PATCH',
+            headers: {
+                'Content-Type': 'application/json',
+            },
+            body: JSON.stringify({ name: trimmedName }),
+        })
+            .then(function (res) {
+                return res.json().then(function (data) {
+                    return { res: res, data: data };
+                });
+            })
+            .then(function (_ref7) {
+                var res = _ref7.res;
+                var data = _ref7.data;
+
+                if (!res.ok) {
+                    throw new Error(data.error || 'Impossible de renommer la colonne');
+                }
+
+                setSelectedProject(function (currentProject) {
+                    if (!currentProject) {
+                        return currentProject;
+                    }
+
+                    return {
+                        ...currentProject,
+                        columns: (currentProject.columns || []).map(function (c) {
+                            return c.id === columnId ? { ...c, name: trimmedName } : c;
+                        }),
+                    };
+                });
+            })
+            .catch(function (err) {
+                setError(err.message);
+            })
+            .finally(function () {
+                cancelEditColumn();
+            });
+    }
+
+    function handleDeleteColumn(columnId) {
+        setError(null);
+
+        apiFetch(`/api/columns/${columnId}`, {
+            method: 'DELETE',
+        })
+            .then(function (res) {
+                if (!res.ok) {
+                    return res.json().catch(function () {
+                        return {};
+                    }).then(function (data) {
+                        throw new Error(data.error || 'Impossible de supprimer la colonne');
+                    });
+                }
+
+                return fetchProjectDetails(selectedProjectId);
+            })
+            .catch(function (err) {
+                setError(err.message);
+            });
+    }
+
+    function handleColumnDragStart(e, columnId) {
+        setDraggedColumnId(columnId);
+        e.dataTransfer.effectAllowed = 'move';
+        e.dataTransfer.setData('text/plain', columnId);
+    }
+
+    function handleColumnDragEnd() {
+        setDraggedColumnId(null);
+        setColumnDragOverId(null);
+    }
+
+    function handleColumnDragOver(e, columnId) {
+        e.preventDefault();
+        e.dataTransfer.dropEffect = 'move';
+
+        if (columnDragOverId !== columnId) {
+            setColumnDragOverId(columnId);
+        }
+    }
+
+    function handleColumnDragLeave(columnId) {
+        setColumnDragOverId(function (current) {
+            return current === columnId ? null : current;
+        });
+    }
+
+    function computeReorderedColumnIds(draggedId, targetId) {
+        var currentIds = (selectedProject.columns || []).map(function (c) { return c.id; });
+        var fromIndex = currentIds.indexOf(draggedId);
+        var toIndex = currentIds.indexOf(targetId);
+
+        if (fromIndex === -1 || toIndex === -1 || fromIndex === toIndex) {
+            return null;
+        }
+
+        var reordered = currentIds.slice();
+        reordered.splice(fromIndex, 1);
+        reordered.splice(toIndex, 0, draggedId);
+        return reordered;
+    }
+
+    function handleColumnDrop(e, targetColumnId) {
+        e.preventDefault();
+
+        var sourceColumnId = e.dataTransfer.getData('text/plain') || draggedColumnId;
+
+        setColumnDragOverId(null);
+        setDraggedColumnId(null);
+
+        if (!sourceColumnId || sourceColumnId === targetColumnId) {
+            return;
+        }
+
+        var reorderedIds = computeReorderedColumnIds(sourceColumnId, targetColumnId);
+        if (!reorderedIds) {
+            return;
+        }
+
+        setError(null);
+        setSelectedProject(function (currentProject) {
+            if (!currentProject) {
+                return currentProject;
+            }
+
+            var columnsById = {};
+            (currentProject.columns || []).forEach(function (c) { columnsById[c.id] = c; });
+
+            return {
+                ...currentProject,
+                columns: reorderedIds.map(function (id) { return columnsById[id]; }),
+            };
+        });
+
+        apiFetch(`/projects/${selectedProjectId}/columns/reorder`, {
+            method: 'PATCH',
+            headers: {
+                'Content-Type': 'application/json',
+            },
+            body: JSON.stringify({ columnIds: reorderedIds }),
+        })
+            .then(function (res) {
+                return res.json().catch(function () { return {}; }).then(function (data) {
+                    return { res: res, data: data };
+                });
+            })
+            .then(function (_ref8) {
+                var res = _ref8.res;
+                var data = _ref8.data;
+
+                if (!res.ok) {
+                    throw new Error(data.error || 'Impossible de réordonner les colonnes');
+                }
+            })
+            .catch(function (err) {
+                setError(err.message);
+                fetchProjectDetails(selectedProjectId);
+            });
+    }
+
     function updateTaskInProject(taskId, updates) {
         setSelectedProject(function (currentProject) {
             if (!currentProject) {
@@ -464,14 +712,73 @@ function ProjectsView(props) {
 
                                 <div className="mb-3"></div>
 
-                                <Row className="kanban-board-row">
+                                <div className="kanban-board-row">
                                     {(selectedProject.columns || []).map(function (column, index) {
                                         return (
-                                            <Col key={column.id} md={4} className="mb-3">
-                                                <div className={`kanban-col kanban-col-${getColumnTone(column.name, index)}`}>
+                                            <div
+                                                key={column.id}
+                                                className={`kanban-col-wrapper ${columnDragOverId === column.id ? 'kanban-col-drag-over' : ''}`}
+                                                onDragOver={function (e) { return handleColumnDragOver(e, column.id); }}
+                                                onDragLeave={function () { return handleColumnDragLeave(column.id); }}
+                                                onDrop={function (e) { return handleColumnDrop(e, column.id); }}
+                                            >
+                                                <div className={`kanban-col kanban-col-${getColumnTone(column.name, index)} ${draggedColumnId === column.id ? 'kanban-col-dragging' : ''}`}>
                                                     <div className="kanban-col-title">
-                                                        <span>{column.name}</span>
-                                                        <Badge variant="secondary">{(column.tasks || []).length}</Badge>
+                                                        {editingColumnId === column.id ? (
+                                                            <Form.Control
+                                                                size="sm"
+                                                                autoFocus
+                                                                className="kanban-col-rename-input mr-2"
+                                                                value={editingColumnName}
+                                                                onChange={function (e) { return setEditingColumnName(e.target.value); }}
+                                                                onBlur={handleRenameColumn}
+                                                                onKeyDown={function (e) {
+                                                                    if (e.key === 'Enter') {
+                                                                        e.preventDefault();
+                                                                        handleRenameColumn(e);
+                                                                    } else if (e.key === 'Escape') {
+                                                                        cancelEditColumn();
+                                                                    }
+                                                                }}
+                                                            />
+                                                        ) : (
+                                                            <span
+                                                                className="kanban-col-drag-handle"
+                                                                draggable
+                                                                onDragStart={function (e) { return handleColumnDragStart(e, column.id); }}
+                                                                onDragEnd={handleColumnDragEnd}
+                                                                title="Glisser pour réordonner la colonne"
+                                                            >
+                                                                <i className="fas fa-grip-vertical kanban-col-grip"></i>
+                                                                {column.name}
+                                                            </span>
+                                                        )}
+
+                                                        <div className="kanban-col-title-actions">
+                                                            <Badge variant="secondary" className="mr-1">{(column.tasks || []).length}</Badge>
+                                                            {editingColumnId !== column.id && (
+                                                                <React.Fragment>
+                                                                    <Button
+                                                                        size="sm"
+                                                                        variant="light"
+                                                                        className="kanban-col-action-btn"
+                                                                        title="Renommer la colonne"
+                                                                        onClick={function () { return startEditColumn(column); }}
+                                                                    >
+                                                                        <i className="fas fa-pen fa-xs"></i>
+                                                                    </Button>
+                                                                    <Button
+                                                                        size="sm"
+                                                                        variant="light"
+                                                                        className="kanban-col-action-btn kanban-col-delete"
+                                                                        title="Supprimer la colonne"
+                                                                        onClick={function () { return handleDeleteColumn(column.id); }}
+                                                                    >
+                                                                        <i className="fas fa-trash-alt fa-xs"></i>
+                                                                    </Button>
+                                                                </React.Fragment>
+                                                            )}
+                                                        </div>
                                                     </div>
 
                                                     <div className="kanban-col-content">
@@ -534,10 +841,57 @@ function ProjectsView(props) {
                                                         )}
                                                     </div>
                                                 </div>
-                                            </Col>
+                                            </div>
                                         );
                                     })}
-                                </Row>
+
+                                    <div className="kanban-add-column-wrapper">
+                                        {showAddColumn ? (
+                                            <Form onSubmit={handleCreateColumn} className="kanban-add-column-form">
+                                                <Form.Control
+                                                    size="sm"
+                                                    autoFocus
+                                                    className="mb-2"
+                                                    placeholder="Nom de la colonne"
+                                                    value={newColumnName}
+                                                    onChange={function (e) { return setNewColumnName(e.target.value); }}
+                                                    onKeyDown={function (e) {
+                                                        if (e.key === 'Escape') {
+                                                            setShowAddColumn(false);
+                                                            setNewColumnName('');
+                                                        }
+                                                    }}
+                                                />
+                                                <div className="d-flex gap-2">
+                                                    <Button
+                                                        size="sm"
+                                                        variant="primary"
+                                                        type="submit"
+                                                        disabled={columnSubmitting || !newColumnName.trim()}
+                                                    >
+                                                        {columnSubmitting ? 'Ajout...' : 'Ajouter'}
+                                                    </Button>
+                                                    <Button
+                                                        size="sm"
+                                                        variant="outline-secondary"
+                                                        type="button"
+                                                        onClick={function () { setShowAddColumn(false); setNewColumnName(''); }}
+                                                    >
+                                                        Annuler
+                                                    </Button>
+                                                </div>
+                                            </Form>
+                                        ) : (
+                                            <button
+                                                type="button"
+                                                className="kanban-add-column-trigger"
+                                                onClick={function () { return setShowAddColumn(true); }}
+                                            >
+                                                <i className="fas fa-plus mr-2"></i> Ajouter une colonne
+                                            </button>
+                                        )}
+                                    </div>
+                                </div>
                             </div>
                         )}
                 </Card>
