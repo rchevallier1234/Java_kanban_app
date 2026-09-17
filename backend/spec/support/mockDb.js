@@ -169,11 +169,18 @@ class MockMySQLPool {
             for (const row of table) {
                 let matches = true;
                 if (whereClause) {
-                    const eqMatch = whereClause.match(/`?([a-zA-Z0-9_]+)`?\s*=\s*\?/i);
-                    if (eqMatch) {
-                        const col = eqMatch[1];
-                        const val = whereParams[0];
-                        matches = String(row[col]) === String(val);
+                    const conditions = whereClause.split(/\s+AND\s+/i);
+                    let paramIndex = 0;
+                    for (const condition of conditions) {
+                        const eqMatch = condition.match(/`?([a-zA-Z0-9_]+)`?\s*=\s*\?/i);
+                        if (eqMatch) {
+                            const col = eqMatch[1];
+                            const val = whereParams[paramIndex++];
+                            if (String(row[col]) !== String(val)) {
+                                matches = false;
+                                break;
+                            }
+                        }
                     }
                 }
 

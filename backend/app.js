@@ -14,6 +14,7 @@ const updateItem = require('./routes/updateItem');
 const deleteItem = require('./routes/deleteItem');
 const projectRoutes = require('./routes/projectRoute');
 const taskRoutes = require('./routes/taskRoute');
+const columnRoutes = require('./routes/columnRoute');
 
 const app = express();
 
@@ -73,6 +74,9 @@ app.use('/api/projects', projectRoutes);
 
 app.use('/tasks', taskRoutes);
 app.use('/api/tasks', taskRoutes);
+
+app.use('/columns', columnRoutes);
+app.use('/api/columns', columnRoutes);
 
 app.get('/items', requireAuth, getItems);
 app.post('/items', requireAuth, addItem);

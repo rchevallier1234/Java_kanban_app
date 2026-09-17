@@ -95,6 +95,68 @@ class KanbanRepository {
         return this._all('SELECT * FROM columns WHERE project_id = ? ORDER BY order_index ASC', [projectId]);
     }
 
+    async updateColumn(id, fields = {}) {
+        if (!id) {
+            throw new Error('Column id is required');
+        }
+
+        const allowedFields = ['name', 'order_index'];
+        const updates = [];
+        const params = [];
+
+        for (const field of allowedFields) {
+            if (fields[field] !== undefined) {
+                updates.push(`${field} = ?`);
+                params.push(fields[field]);
+            }
+        }
+
+        if (updates.length === 0) {
+            return this.getColumn(id);
+        }
+
+        params.push(id);
+        const sql = `UPDATE columns SET ${updates.join(', ')} WHERE id = ?`;
+        const [result] = await this._execute(sql, params);
+        const affected = result && (result.affectedRows > 0 || result.changes > 0);
+        if (!affected) {
+            return null;
+        }
+
+        return this.getColumn(id);
+    }
+
+    async reorderColumns(projectId, columnOrders) {
+        if (!projectId) {
+            throw new Error('Project id is required');
+        }
+        if (!Array.isArray(columnOrders)) {
+            throw new Error('Column orders must be an array');
+        }
+
+        for (const item of columnOrders) {
+            await this._execute(
+                'UPDATE columns SET order_index = ? WHERE id = ? AND project_id = ?',
+                [item.order_index, item.id, projectId],
+            );
+        }
+
+        return this.getColumnsByProject(projectId);
+    }
+
+    async moveTasksToColumn(fromColumnId, toColumnId) {
+        if (!fromColumnId || !toColumnId) {
+            throw new Error('Source and destination column IDs are required');
+        }
+
+        const [result] = await this._execute(
+            'UPDATE tasks SET column_id = ? WHERE column_id = ?',
+            [toColumnId, fromColumnId],
+        );
+
+        return (result && (result.affectedRows || result.changes)) || 0;
+    }
+
     async deleteColumn(id) {
         const [result] = await this._execute('DELETE FROM columns WHERE id = ?', [id]);
         return (result && (result.affectedRows > 0 || result.changes > 0)) || false;
