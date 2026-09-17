@@ -84,7 +84,6 @@ services:
       - -config.file=/etc/tempo.yml
     ports:
       - "3200:3200"
-      - "4317:4317"
     volumes:
       - ./observability/tempo.yml:/etc/tempo.yml:ro,z
       - tempo_data:/var/tempo
@@ -107,6 +106,21 @@ services:
       - "3002:3000"
     volumes:
       - grafana_data:/var/lib/grafana
+    restart: unless-stopped
+
+  otel-collector:
+    image: otel/opentelemetry-collector-contrib:0.111.0
+    command: ["--config=/etc/otelcol-contrib/config.yaml"]
+    ports:
+      - "4317:4317"
+      - "4318:4318"
+      - "8889:8889"
+    volumes:
+      - ./observability/otel-collector-config.yml:/etc/otelcol-contrib/config.yaml:ro,z
+    depends_on:
+      - tempo
+      - loki
+      - prometheus
     restart: unless-stopped
 
 volumes:
