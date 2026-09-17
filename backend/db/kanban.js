@@ -95,6 +95,68 @@ class KanbanRepository {
         return this._all('SELECT * FROM columns WHERE project_id = ? ORDER BY order_index ASC', [projectId]);
     }
 
+    async updateColumn(id, fields = {}) {
+        if (!id) {
+            throw new Error('Column id is required');
+        }
+
+        const allowedFields = ['name', 'order_index'];
+        const updates = [];
+        const params = [];
+
+        for (const field of allowedFields) {
+            if (fields[field] !== undefined) {
+                updates.push(`${field} = ?`);
+                params.push(fields[field]);
+            }
+        }
+
+        if (updates.length === 0) {
+            return this.getColumn(id);
+        }
+
+        params.push(id);
+        const sql = `UPDATE columns SET ${updates.join(', ')} WHERE id = ?`;
+        const [result] = await this._execute(sql, params);
+        const affected = result && (result.affectedRows > 0 || result.changes > 0);
+        if (!affected) {
+            return null;
+        }
+
+        return this.getColumn(id);
+    }
+
+    async reorderColumns(projectId, columnOrders) {
+        if (!projectId) {
+            throw new Error('Project id is required');
+        }
+        if (!Array.isArray(columnOrders)) {
+            throw new Error('Column orders must be an array');
+        }
+
+        for (const item of columnOrders) {
+            await this._execute(
+                'UPDATE columns SET order_index = ? WHERE id = ? AND project_id = ?',
+                [item.order_index, item.id, projectId],
+            );
+        }
+
+        return this.getColumnsByProject(projectId);
+    }
+
+    async moveTasksToColumn(fromColumnId, toColumnId) {
+        if (!fromColumnId || !toColumnId) {
+            throw new Error('Source and destination column IDs are required');
+        }
+
+        const [result] = await this._execute(
+            'UPDATE tasks SET column_id = ? WHERE column_id = ?',
+            [toColumnId, fromColumnId],
+        );
+
+        return (result && (result.affectedRows || result.changes)) || 0;
+    }
+
     async deleteColumn(id) {
         const [result] = await this._execute('DELETE FROM columns WHERE id = ?', [id]);
         return (result && (result.affectedRows > 0 || result.changes > 0)) || false;
@@ -114,7 +176,7 @@ class KanbanRepository {
         return columns;
     }
 
-    async createTask({ id = crypto.randomUUID(), column_id, project_id, title, description = null }) {
+    async createTask({ id = crypto.randomUUID(), column_id, project_id, title, description = null, priority = 'MEDIUM', due_date = null, assigned_to = null }) {
         if (!column_id) {
             throw new Error('Task column_id is required');
         }
@@ -126,8 +188,8 @@ class KanbanRepository {
         }
 
         await this._execute(
-            'INSERT INTO tasks (id, column_id, project_id, title, description) VALUES (?, ?, ?, ?, ?)',
-            [id, column_id, project_id, title, description],
+            'INSERT INTO tasks (id, column_id, project_id, title, description, priority, due_date, assigned_to) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+            [id, column_id, project_id, title, description, priority, due_date, assigned_to],
         );
 
         return this.getTask(id);
@@ -141,8 +203,23 @@ class KanbanRepository {
         return this._all('SELECT * FROM tasks WHERE column_id = ? ORDER BY created_at ASC', [columnId]);
     }
 
-    async getTasksByProject(projectId) {
-        return this._all('SELECT * FROM tasks WHERE project_id = ? ORDER BY created_at ASC', [projectId]);
+    async getTasksByProject(projectId, filters = {}) {
+        let sql = 'SELECT * FROM tasks WHERE project_id = ?';
+        const params = [projectId];
+
+        if (filters.priority) {
+            sql += ' AND priority = ?';
+            params.push(filters.priority);
+        }
+
+        if (filters.due_date) {
+            sql += ' AND DATE(due_date) = DATE(?)';
+            params.push(filters.due_date);
+        }
+
+        sql += ' ORDER BY created_at ASC';
+
+        return this._all(sql, params);
     }
 
     async updateTaskColumn(id, columnId) {
@@ -165,18 +242,29 @@ class KanbanRepository {
         return this.getTask(id);
     }
 
-    async updateTask(id, { title, description = null }) {
+    async updateTask(id, fields = {}) {
         if (!id) {
             throw new Error('Task id is required');
         }
-        if (!title) {
-            throw new Error('Task title is required');
+
+        const allowedFields = ['title', 'description', 'priority', 'due_date', 'assigned_to'];
+        const updates = [];
+        const params = [];
+
+        for (const field of allowedFields) {
+            if (fields[field] !== undefined) {
+                updates.push(`${field} = ?`);
+                params.push(fields[field]);
+            }
         }
 
-        const [result] = await this._execute(
-            'UPDATE tasks SET title = ?, description = ? WHERE id = ?',
-            [title, description, id],
-        );
+        if (updates.length === 0) {
+            return this.getTask(id);
+        }
+
+        params.push(id);
+        const sql = `UPDATE tasks SET ${updates.join(', ')} WHERE id = ?`;
+        const [result] = await this._execute(sql, params);
         const affected = result && (result.affectedRows > 0 || result.changes > 0);
         if (!affected) {
             return null;
