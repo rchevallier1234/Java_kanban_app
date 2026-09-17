@@ -17,6 +17,7 @@ const projectRoutes = require('./routes/projectRoute');
 const taskRoutes = require('./routes/taskRoute');
 const profileRoutes = require('./routes/ProfileRoute');
 const columnRoutes = require('./routes/columnRoute');
+const notificationRoutes = require('./routes/notificationRoute');
 const logger = require('./logger');
 const invitationRoutes = require('./routes/invitationRoute');
 
@@ -115,6 +116,9 @@ app.use('/api/tasks', taskRoutes);
 
 app.use('/columns', columnRoutes);
 app.use('/api/columns', columnRoutes);
+
+app.use('/notifications', notificationRoutes);
+app.use('/api/notifications', notificationRoutes);
 
 app.use('/', invitationRoutes);
 app.use('/api', invitationRoutes);

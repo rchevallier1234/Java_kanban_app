@@ -4,6 +4,7 @@ const { evaluateAlertEligibility } = require('./rules');
 function handleNotifierEvent(event, {
     logger = console,
     consumerGroup = CONSUMER_GROUPS.NOTIFIER,
+    inbox = null,
 } = {}) {
     if (!event || typeof event !== 'object') {
         const error = new Error('Event is required');
@@ -31,8 +32,25 @@ function handleNotifierEvent(event, {
     }
 
     logger.info(
-        `[notifier:${consumerGroup}] event=${event.type} taskId=${event.taskId} correlationId=${event.correlationId}`,
+        `[notifier:${consumerGroup}] event=${event.type} taskId=${event.taskId} assigneeId=${event.assigneeId} assignedBy=${event.assignedBy} correlationId=${event.correlationId}`,
     );
+
+    if (inbox) {
+        Promise.resolve(inbox(event.assigneeId, {
+            id: event.correlationId,
+            type: event.type,
+            taskId: event.taskId,
+            taskTitle: event.payload?.task?.title ?? null,
+            projectId: event.projectId,
+            assignedBy: event.assignedBy,
+            occurredAt: event.occurredAt,
+        })).catch((error) => {
+            logger.error(
+                `[notifier:${consumerGroup}] failed to store notification for ${event.assigneeId}:`,
+                error.message || error,
+            );
+        });
+    }
 
     return {
         handled: true,

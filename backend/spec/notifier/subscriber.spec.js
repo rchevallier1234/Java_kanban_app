@@ -102,7 +102,7 @@ describe('notifier subscriber', () => {
         await redis.emit(DOMAIN_EVENT_CHANNELS.TASK_ASSIGNED, validMessage);
 
         expect(logger.info).toHaveBeenCalledWith(
-            '[notifier:notifier] event=TaskAssigned taskId=task-1 correlationId=corr-1',
+            '[notifier:notifier] event=TaskAssigned taskId=task-1 assigneeId=user-2 assignedBy=user-1 correlationId=corr-1',
         );
     });
 
