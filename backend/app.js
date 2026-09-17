@@ -15,6 +15,7 @@ const deleteItem = require('./routes/deleteItem');
 const projectRoutes = require('./routes/projectRoute');
 const taskRoutes = require('./routes/taskRoute');
 const columnRoutes = require('./routes/columnRoute');
+const logger = require('./logger');
 
 const app = express();
 
@@ -42,6 +43,29 @@ const corsOptions = {
 app.use(cors(corsOptions));
 app.use(express.json());
 app.use(cookieParser());
+
+if (process.env.NODE_ENV !== 'test') {
+    app.use((req, res, next) => {
+        const traceContext = logger.getTraceContext();
+
+        logger.info('incoming request', {
+            method: req.method,
+            path: req.originalUrl,
+            ...traceContext,
+        });
+
+        res.on('finish', () => {
+            logger.info('request completed', {
+                method: req.method,
+                path: req.originalUrl,
+                status: res.statusCode,
+                ...traceContext,
+            });
+        });
+
+        next();
+    });
+}
 
 const openApiPath = path.join(
     __dirname,
