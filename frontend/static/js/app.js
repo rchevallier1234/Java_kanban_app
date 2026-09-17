@@ -36,6 +36,12 @@ function App() {
             });
     }, []);
 
+    useEffect(() => {
+        if (!sessionLoading) {
+            initThemeToggle('theme-toggle');
+        }
+    }, [sessionLoading]);
+
     var handleUserAuthenticated = function (user) {
         setUserId(user.id || user.userId || '');
         setUserEmail(user.email || '');
@@ -70,7 +76,9 @@ function App() {
                         <i className="fas fa-columns mr-2"></i>Kanban Projects
                     </h4>
                 </div>
-                <div>
+                <div className="d-flex align-items-center">
+                    <button id="theme-toggle" type="button" className="theme-toggle mr-3"></button>
+
                     {userId ? (
                         <div className="d-flex align-items-center">
                             <span className="user-badge mr-3">
