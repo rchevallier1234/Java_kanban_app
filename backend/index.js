@@ -8,6 +8,7 @@ require('dotenv').config({
 const db = require('./db');
 const app = require('./app');
 const logger = require('./logger');
+const tracer = require('./tracer');
 
 const port = Number(process.env.PORT || 3000);
 
@@ -32,6 +33,12 @@ async function gracefulShutdown() {
         await db.teardown();
     } catch (error) {
         logger.error('Failed to close database', { error });
+    }
+
+    try {
+        await tracer.shutdown();
+    } catch (error) {
+        logger.error('Failed to flush telemetry', { error });
     } finally {
         process.exit(0);
     }

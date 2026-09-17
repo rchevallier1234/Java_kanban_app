@@ -2,17 +2,19 @@ const projectController = require('../../controllers/projectController');
 const projectService = require('../../services/projectService');
 
 jest.mock('../../services/projectService');
+jest.mock('../../logger', () => ({
+    info: jest.fn(),
+    warn: jest.fn(),
+    error: jest.fn(),
+    getTraceContext: jest.fn(() => ({ trace_id: null, span_id: null })),
+}));
 
 describe('projectController', () => {
     let req;
     let res;
 
-    let originalConsoleError;
-
     beforeEach(() => {
         jest.clearAllMocks();
-        originalConsoleError = console.error;
-        console.error = jest.fn();
         req = {
             user: { id: 'user-123' },
             body: {},
@@ -22,10 +24,6 @@ describe('projectController', () => {
             status: jest.fn().mockReturnThis(),
             json: jest.fn().mockReturnThis(),
         };
-    });
-
-    afterEach(() => {
-        console.error = originalConsoleError;
     });
 
     describe('POST /api/projects (create)', () => {

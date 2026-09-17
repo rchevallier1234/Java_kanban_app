@@ -2,6 +2,12 @@ const columnController = require('../../controllers/columnController');
 const columnService = require('../../services/columnService');
 
 jest.mock('../../services/columnService');
+jest.mock('../../logger', () => ({
+    info: jest.fn(),
+    warn: jest.fn(),
+    error: jest.fn(),
+    getTraceContext: jest.fn(() => ({ trace_id: null, span_id: null })),
+}));
 
 describe('columnController unit tests', () => {
     let req;

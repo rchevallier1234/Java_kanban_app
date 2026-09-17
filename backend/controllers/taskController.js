@@ -1,4 +1,5 @@
 const taskService = require('../services/taskService');
+const logger = require('../logger');
 
 async function create(req, res) {
     try {
@@ -15,6 +16,11 @@ async function create(req, res) {
             due_date,
             assignedTo,
             assigned_to,
+        });
+        logger.info('task created', {
+            taskId: task.id,
+            projectId,
+            userId,
         });
         return res.status(201).json(task);
     } catch (error) {
@@ -42,7 +48,7 @@ async function create(req, res) {
             });
         }
 
-        console.error('Failed to create task:', error);
+        logger.error('Failed to create task', { error });
         return res.status(500).json({
             error: 'Failed to create task',
         });
@@ -56,6 +62,11 @@ async function updateStatus(req, res) {
         const { columnId } = req.body || {};
 
         const task = await taskService.updateTaskStatus(userId, id, columnId);
+        logger.info('task status updated', {
+            taskId: id,
+            columnId,
+            userId,
+        });
         return res.status(200).json(task);
     } catch (error) {
         if (
@@ -74,7 +85,7 @@ async function updateStatus(req, res) {
             });
         }
 
-        console.error('Failed to update task status:', error);
+        logger.error('Failed to update task status', { error });
         return res.status(500).json({
             error: 'Failed to update task status',
         });
@@ -111,6 +122,10 @@ async function update(req, res) {
             assignedTo,
             assigned_to,
         });
+        logger.info('task updated', {
+            taskId: id,
+            userId,
+        });
         return res.status(200).json(task);
     } catch (error) {
         if (
@@ -134,7 +149,7 @@ async function update(req, res) {
             });
         }
 
-        console.error('Failed to update task:', error);
+        logger.error('Failed to update task', { error });
         return res.status(500).json({
             error: 'Failed to update task',
         });
@@ -147,6 +162,10 @@ async function remove(req, res) {
         const { id } = req.params;
 
         await taskService.deleteTask(userId, id);
+        logger.info('task deleted', {
+            taskId: id,
+            userId,
+        });
         return res.status(204).send();
     } catch (error) {
         if (error.code === 'INVALID_TASK_ID') {
@@ -161,7 +180,7 @@ async function remove(req, res) {
             });
         }
 
-        console.error('Failed to delete task:', error);
+        logger.error('Failed to delete task', { error });
         return res.status(500).json({
             error: 'Failed to delete task',
         });

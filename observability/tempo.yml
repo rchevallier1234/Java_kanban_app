@@ -1,15 +1,24 @@
 server:
   http_listen_port: 3200
 
+stream_over_http_enabled: true
+
 distributor:
   receivers:
     otlp:
       protocols:
         grpc:
           endpoint: 0.0.0.0:4317
+        http:
+          endpoint: 0.0.0.0:4318
 
 ingester:
-  max_block_duration: 5m
+  max_block_duration: 30s
+
+query_frontend:
+  search:
+    max_duration: 0
+    default_result_limit: 20
 
 storage:
   trace:
@@ -18,3 +27,4 @@ storage:
       path: /var/tempo/wal
     local:
       path: /var/tempo/traces
+

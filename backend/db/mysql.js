@@ -112,12 +112,17 @@ async function init() {
 
     await pool.execute(`
         CREATE TABLE IF NOT EXISTS users (
-            id VARCHAR(36) PRIMARY KEY,
+            id VARCHAR(36) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci PRIMARY KEY,
             email VARCHAR(255) NOT NULL UNIQUE,
             password_hash VARCHAR(255) NOT NULL,
             created_at TIMESTAMP NOT NULL
                 DEFAULT CURRENT_TIMESTAMP
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+    `);
+
+    await pool.execute(`
+        ALTER TABLE users
+        CONVERT TO CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci
     `);
 
     const { Migrator } = require('../database/migrator');

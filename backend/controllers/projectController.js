@@ -1,4 +1,5 @@
 const projectService = require('../services/projectService');
+const logger = require('../logger');
 
 function getAuthenticatedUserId(req) {
     const userId = (req.auth && req.auth.userId) || (req.user && req.user.id);
@@ -37,7 +38,7 @@ function handleError(res, error, message) {
         });
     }
 
-    console.error(message, error);
+    logger.error(message, { error });
 
     return res.status(500).json({
         error: message,
@@ -56,6 +57,10 @@ async function create(req, res) {
                 description,
             },
         );
+        logger.info('project created', {
+            projectId: project.id,
+            userId,
+        });
 
         return res.status(201).json(project);
     } catch (error) {

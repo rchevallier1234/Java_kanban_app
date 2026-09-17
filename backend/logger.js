@@ -1,6 +1,17 @@
 'use strict';
 
 const { trace } = require('@opentelemetry/api');
+const { logs, SeverityNumber } = require('@opentelemetry/api-logs');
+
+function getOtelLogger() {
+    return logs.getLogger('backend');
+}
+
+const severityByLevel = {
+    info: SeverityNumber.INFO,
+    warn: SeverityNumber.WARN,
+    error: SeverityNumber.ERROR,
+};
 
 function getTraceContext() {
     const span = trace.getActiveSpan();
@@ -49,6 +60,18 @@ function write(level, message, extra = {}) {
     }
 
     const line = JSON.stringify(entry);
+    getOtelLogger().emit({
+        severityNumber: severityByLevel[level] || SeverityNumber.INFO,
+        severityText: level.toUpperCase(),
+        body: line,
+        attributes: {
+            'log.level': level,
+            'service.name': process.env.OTEL_SERVICE_NAME || 'backend',
+            ...(entry.trace_id ? { trace_id: entry.trace_id } : {}),
+            ...(entry.span_id ? { span_id: entry.span_id } : {}),
+        },
+    });
+
     if (level === 'error') {
         process.stderr.write(`${line}\n`);
         return;

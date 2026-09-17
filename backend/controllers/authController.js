@@ -1,5 +1,6 @@
 const authService = require('../services/authService');
 const tokenService = require('../services/tokenService');
+const logger = require('../logger');
 
 async function register(req, res) {
     try {
@@ -9,6 +10,9 @@ async function register(req, res) {
             email,
             password,
         );
+        logger.info('user registered', {
+            userId: user.id,
+        });
 
         return res.status(201).json({
             user,
@@ -32,7 +36,7 @@ async function register(req, res) {
             });
         }
 
-        console.error('Registration failed:', error);
+        logger.error('Registration failed', { error });
 
         return res.status(500).json({
             error: 'Unable to create account',
@@ -69,6 +73,9 @@ async function login(req, res) {
             token,
             getCookieOptions(),
         );
+        logger.info('user logged in', {
+            userId: user.id,
+        });
 
         return res.status(200).json({
             user,
@@ -89,7 +96,7 @@ async function login(req, res) {
             });
         }
 
-        console.error('Login failed:', error);
+        logger.error('Login failed', { error });
 
         return res.status(500).json({
             error: 'Unable to log in',
@@ -104,6 +111,7 @@ function logout(req, res) {
         sameSite: 'lax',
         path: '/',
     });
+    logger.info('user logged out');
 
     return res.status(204).send();
 }

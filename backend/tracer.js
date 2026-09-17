@@ -13,6 +13,12 @@ const {
 const {
     PeriodicExportingMetricReader,
 } = require('@opentelemetry/sdk-metrics');
+const {
+    OTLPLogExporter,
+} = require('@opentelemetry/exporter-logs-otlp-http');
+const {
+    BatchLogRecordProcessor,
+} = require('@opentelemetry/sdk-logs');
 
 process.env.OTEL_SERVICE_NAME =
     process.env.OTEL_SERVICE_NAME || 'backend';
@@ -25,9 +31,17 @@ const sdk = new NodeSDK({
             exportIntervalMillis: 10000,
         }),
     ],
+    logRecordProcessors: [
+        new BatchLogRecordProcessor({
+            exporter: new OTLPLogExporter(),
+            scheduledDelayMillis: 500,
+        }),
+    ],
     instrumentations: [
         getNodeAutoInstrumentations({
             '@opentelemetry/instrumentation-fs': { enabled: false },
+            '@opentelemetry/instrumentation-dns': { enabled: false },
+            '@opentelemetry/instrumentation-net': { enabled: false },
             '@opentelemetry/instrumentation-http': { enabled: true },
             '@opentelemetry/instrumentation-express': { enabled: true },
             '@opentelemetry/instrumentation-mysql': { enabled: true },
@@ -44,9 +58,5 @@ sdk.start();
 async function shutdown() {
     await sdk.shutdown();
 }
-
-process.on('SIGTERM', () => {
-    shutdown().catch(() => undefined);
-});
 
 module.exports = { shutdown };
