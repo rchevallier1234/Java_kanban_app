@@ -11,5 +11,6 @@ export interface TaskAssignedEvent extends DomainEvent {
     type: 'TaskAssigned';
     assigneeId?: string | null;
     assignedBy?: string | null;
+    previousAssigneeId?: string | null;
     projectId?: string | null;
 }

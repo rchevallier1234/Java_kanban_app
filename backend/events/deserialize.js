@@ -92,6 +92,7 @@ function deserializeTaskAssigned(data) {
         correlationId: requireNonEmptyString(data.correlationId, 'correlationId'),
         assigneeId: optionalString(data.assigneeId),
         assignedBy: optionalString(data.assignedBy),
+        previousAssigneeId: optionalString(data.previousAssigneeId),
         projectId: optionalString(data.projectId),
         occurredAt: optionalString(data.occurredAt),
     };

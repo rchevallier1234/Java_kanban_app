@@ -12,6 +12,7 @@ The Notifier is **Consumer 2**. Consumer 1 is the WebSocket Handler. They share 
 - [What it does](#what-it-does)
 - [Channels](#channels)
 - [Typed events](#typed-events)
+- [Alert eligibility](#alert-eligibility)
 - [Using Redis in code](#using-redis-in-code)
 - [Failure isolation](#failure-isolation)
 - [How to run](#how-to-run)
@@ -43,8 +44,9 @@ Rules:
 1. Connects to Redis.
 2. `SUBSCRIBE`s to domain-event channels. **Today: `domain.events.TaskAssigned` only.** Other channels (`TaskMoved`, `TaskCreated`, …) are defined for later.
 3. Deserializes each payload into a typed event (`TaskAssignedEvent`).
-4. Logs `event type + taskId + correlation id`.
-5. Catches per-event errors so a poison payload cannot stall the subscriber loop.
+4. Applies the **alert eligibility** rule for that event type. Ineligible events are a no-op.
+5. When eligible, logs `event type + taskId + correlation id` (stand-in for a later notification).
+6. Catches per-event errors so a poison payload cannot stall the subscriber loop.
 
 Current handler output:
 
@@ -81,12 +83,32 @@ Payloads are JSON objects. `TaskAssigned` (see `backend/types/events.ts`):
   "correlationId": "request-or-trace-id",
   "assigneeId": "user-uuid",
   "assignedBy": "user-uuid",
+  "previousAssigneeId": "user-uuid-or-null",
   "projectId": "project-uuid",
   "occurredAt": "2026-09-17T14:00:00.000Z"
 }
 ```
 
 `type`, `taskId`, and `correlationId` are required. If `type` is omitted, it is inferred from the Redis channel when that channel is `TaskAssigned`. Invalid JSON, missing fields, unknown types, and channel/payload mismatches are rejected and logged; the loop continues.
+
+---
+
+## Alert eligibility
+
+The Notifier does not alert on every domain event. Each type has a small rule in `backend/notifier/rules/`. Unknown types are skipped until a rule is registered next to `TaskAssigned` (mentions, due dates, …).
+
+### TaskAssigned
+
+Alert only when there is a **new assignee who is not the emitter**.
+
+| Case | Condition | Result |
+|---|---|---|
+| Unassignment | `assigneeId === null` | no-op |
+| Unchanged assignee | `assigneeId === previousAssigneeId` | no-op |
+| Self-assignment | `assigneeId === assignedBy` | no-op |
+| Assigned to someone else | new `assigneeId` different from the emitter | **alert** |
+
+Checks run in that order so overlapping cases (for example unassigning yourself) stay a single no-op reason.
 
 ---
 
@@ -131,6 +153,7 @@ const payload = {
     correlationId: 'request-or-trace-id',
     assigneeId: 'user-uuid',
     assignedBy: 'user-uuid',
+    previousAssigneeId: 'previous-user-uuid',
     projectId: 'project-uuid',
     occurredAt: new Date().toISOString(),
 };
@@ -249,7 +272,8 @@ Jest coverage lives next to the implementation:
 | File | What it proves |
 |---|---|
 | `backend/spec/events/deserialize.spec.js` | Typed deserialize, invalid JSON, missing fields, channel mismatch |
-| `backend/spec/notifier/handler.spec.js` | Log line contains type, taskId, correlation id |
+| `backend/spec/notifier/handler.spec.js` | Log line contains type, taskId, correlation id; ineligible events do not alert |
+| `backend/spec/notifier/rules.spec.js` | TaskAssigned eligibility: new assignee alerts; self-assignment, unchanged assignee, and unassignment are no-ops |
 | `backend/spec/notifier/subscriber.spec.js` | Own consumer group, TaskAssigned-only subscribe, poison events do not stall the loop, no HTTP/WebSocket coupling |
 | `backend/spec/notifier/run.spec.js` | Process bootstrap and shutdown |
 | `backend/spec/redis/client.spec.js` | Redis connection options |

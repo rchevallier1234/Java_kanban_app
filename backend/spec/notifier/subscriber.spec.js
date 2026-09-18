@@ -15,6 +15,8 @@ describe('notifier subscriber', () => {
         taskId: 'task-1',
         correlationId: 'corr-1',
         assigneeId: 'user-2',
+        assignedBy: 'user-1',
+        previousAssigneeId: 'user-3',
     });
 
     beforeEach(() => {

@@ -86,6 +86,7 @@ Redis subscribers (Notifier) are tested with an in-memory mock client. Do not re
 
 - payloads deserialize into typed events (`TaskAssigned` today)
 - the log line includes **event type**, **taskId**, and **correlation id**
+- `TaskAssigned` alerts only for a new assignee who is not the emitter; self-assignment, unchanged assignee, and unassignment are no-ops
 - a poison / malformed event is caught and the next event is still processed
 - the Notifier uses the `notifier` consumer group and never joins `websocket-handler`
 

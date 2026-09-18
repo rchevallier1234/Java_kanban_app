@@ -1,6 +1,18 @@
 const { handleNotifierEvent } = require('../../notifier/handler');
 const { CONSUMER_GROUPS } = require('../../events/channels');
 
+function eligibleAssignment(overrides = {}) {
+    return {
+        type: 'TaskAssigned',
+        taskId: 'task-1',
+        correlationId: 'corr-1',
+        assigneeId: 'user-2',
+        assignedBy: 'user-1',
+        previousAssigneeId: 'user-3',
+        ...overrides,
+    };
+}
+
 describe('handleNotifierEvent', () => {
     let logger;
 
@@ -11,21 +23,16 @@ describe('handleNotifierEvent', () => {
         };
     });
 
-    test('logs event type, taskId and correlation id', () => {
-        const result = handleNotifierEvent(
-            {
-                type: 'TaskAssigned',
-                taskId: 'task-1',
-                correlationId: 'corr-1',
-            },
-            { logger },
-        );
+    test('logs event type, taskId and correlation id when the assignment is eligible', () => {
+        const result = handleNotifierEvent(eligibleAssignment(), { logger });
 
         expect(logger.info).toHaveBeenCalledWith(
             '[notifier:notifier] event=TaskAssigned taskId=task-1 correlationId=corr-1',
         );
         expect(result).toEqual({
             handled: true,
+            alerted: true,
+            reason: 'new-assignee',
             consumerGroup: CONSUMER_GROUPS.NOTIFIER,
             type: 'TaskAssigned',
             taskId: 'task-1',
@@ -35,13 +42,27 @@ describe('handleNotifierEvent', () => {
 
     test('uses the provided consumer group in the log line', () => {
         handleNotifierEvent(
-            { type: 'TaskAssigned', taskId: 'task-2', correlationId: 'corr-2' },
+            eligibleAssignment({ taskId: 'task-2', correlationId: 'corr-2' }),
             { logger, consumerGroup: 'notifier-worker-a' },
         );
 
         expect(logger.info).toHaveBeenCalledWith(
             '[notifier:notifier-worker-a] event=TaskAssigned taskId=task-2 correlationId=corr-2',
         );
+    });
+
+    test('does not alert on TaskAssigned no-ops', () => {
+        const result = handleNotifierEvent(
+            eligibleAssignment({ assigneeId: null }),
+            { logger },
+        );
+
+        expect(logger.info).not.toHaveBeenCalled();
+        expect(result).toMatchObject({
+            handled: true,
+            alerted: false,
+            reason: 'unassignment',
+        });
     });
 
     test('rejects a missing event', () => {
@@ -58,11 +79,10 @@ describe('handleNotifierEvent', () => {
         const spy = jest.spyOn(console, 'info').mockImplementation(() => {});
 
         try {
-            handleNotifierEvent({
-                type: 'TaskAssigned',
+            handleNotifierEvent(eligibleAssignment({
                 taskId: 'task-9',
                 correlationId: 'corr-9',
-            });
+            }));
             expect(spy).toHaveBeenCalledWith(
                 '[notifier:notifier] event=TaskAssigned taskId=task-9 correlationId=corr-9',
             );

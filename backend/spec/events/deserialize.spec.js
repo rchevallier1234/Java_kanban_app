@@ -46,6 +46,7 @@ describe('deserializeDomainEvent', () => {
         correlationId: 'corr-1',
         assigneeId: 'user-2',
         assignedBy: 'user-1',
+        previousAssigneeId: 'user-3',
         projectId: 'proj-1',
         occurredAt: '2026-09-17T14:00:00.000Z',
     };
@@ -59,6 +60,7 @@ describe('deserializeDomainEvent', () => {
             correlationId: 'corr-1',
             assigneeId: 'user-2',
             assignedBy: 'user-1',
+            previousAssigneeId: 'user-3',
             projectId: 'proj-1',
             occurredAt: '2026-09-17T14:00:00.000Z',
         });
@@ -123,6 +125,7 @@ describe('deserializeDomainEvent', () => {
 
         expect(event.assigneeId).toBe('42');
         expect(event.assignedBy).toBeNull();
+        expect(event.previousAssigneeId).toBeNull();
         expect(event.projectId).toBeNull();
         expect(event.occurredAt).toBeNull();
     });
