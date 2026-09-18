@@ -7,55 +7,169 @@ var Button = ReactBootstrap.Button;
 var Spinner = ReactBootstrap.Spinner;
 
 function App() {
-    var _useState = useState('');
-    var userId = _useState[0];
-    var setUserId = _useState[1];
-    var _useState2 = useState('');
-    var userEmail = _useState2[0];
-    var setUserEmail = _useState2[1];
-    var _useState3 = useState(true);
-    var sessionLoading = _useState3[0];
-    var setSessionLoading = _useState3[1];
-    var _useState4 = useState(false);
-    var showProfileModal = _useState4[0];
-    var setShowProfileModal = _useState4[1];
+    var userIdState = useState('');
+    var userId = userIdState[0];
+    var setUserId = userIdState[1];
 
-    useEffect(() => {
-        apiFetch('/auth/me')
-            .then(response => response.json())
-            .then(data => {
-                const user = data.user || data;
+    var userEmailState = useState('');
+    var userEmail = userEmailState[0];
+    var setUserEmail = userEmailState[1];
 
-                setUserId(user.id || user.userId || '');
-                setUserEmail(user.email || '');
+    var displayNameState = useState('');
+    var userDisplayName = displayNameState[0];
+    var setUserDisplayName =
+        displayNameState[1];
+
+    var sessionLoadingState = useState(true);
+    var sessionLoading =
+        sessionLoadingState[0];
+    var setSessionLoading =
+        sessionLoadingState[1];
+
+    var profileModalState = useState(false);
+    var showProfileModal =
+        profileModalState[0];
+    var setShowProfileModal =
+        profileModalState[1];
+
+    useEffect(function () {
+        fetch(
+            window.APP_CONFIG.API_BASE_URL +
+                '/auth/me',
+            {
+                method: 'GET',
+                credentials: 'include',
+            },
+        )
+            .then(function (response) {
+                return response
+                    .json()
+                    .catch(function () {
+                        return {};
+                    })
+                    .then(function (data) {
+                        return {
+                            response: response,
+                            data: data,
+                        };
+                    });
             })
-            .catch(error => {
-                if (error.message !== 'Authentication required') {
-                    window.location.replace('/login.html');
+            .then(function (result) {
+                if (!result.response.ok) {
+                    var error = new Error(
+                        result.data.error ||
+                        'Authentication required',
+                    );
+
+                    error.status =
+                        result.response.status;
+
+                    throw error;
                 }
+
+                var user =
+                    result.data.user ||
+                    result.data;
+
+                setUserId(
+                    user.id ||
+                    user.userId ||
+                    '',
+                );
+
+                setUserEmail(
+                    user.email || '',
+                );
+
+                setUserDisplayName(
+                    user.displayName || '',
+                );
             })
-            .finally(() => {
+            .catch(function (error) {
+                setUserId('');
+                setUserEmail('');
+                setUserDisplayName('');
+
+                if (error.status === 401) {
+                    window.location.replace(
+                        '/login.html',
+                    );
+
+                    return;
+                }
+
+                console.error(
+                    'Unable to verify session:',
+                    error,
+                );
+            })
+            .finally(function () {
                 setSessionLoading(false);
             });
     }, []);
 
-    var handleUserAuthenticated = function (user) {
-        setUserId(user.id || user.userId || '');
-        setUserEmail(user.email || '');
-    };
+    function handleUserAuthenticated(user) {
+        setUserId(
+            user.id ||
+            user.userId ||
+            '',
+        );
 
-    var handleLogout = async function () {
+        setUserEmail(
+            user.email || '',
+        );
+
+        setUserDisplayName(
+            user.displayName || '',
+        );
+    }
+
+    function handleProfileUpdated(user) {
+        setUserEmail(
+            user.email ||
+            userEmail,
+        );
+
+        setUserDisplayName(
+            user.displayName || '',
+        );
+
+        setShowProfileModal(false);
+    }
+
+    function handleProfileKeyDown(event) {
+        if (
+            event.key === 'Enter' ||
+            event.key === ' '
+        ) {
+            event.preventDefault();
+            setShowProfileModal(true);
+        }
+    }
+
+    async function handleLogout() {
         try {
-            await fetch(`${API_BASE}/auth/logout`, {
-                method: 'POST',
-                credentials: 'include',
-            });
+            await fetch(
+                window.APP_CONFIG.API_BASE_URL +
+                    '/auth/logout',
+                {
+                    method: 'POST',
+                    credentials: 'include',
+                },
+            );
+        } catch (error) {
+            console.error(
+                'Unable to log out:',
+                error,
+            );
         } finally {
             setUserId('');
             setUserEmail('');
+            setUserDisplayName('');
+
             window.location.replace('/');
         }
-    };
+    }
 
     if (sessionLoading) {
         return (
@@ -70,9 +184,11 @@ function App() {
             <header className="app-header d-flex justify-content-between align-items-center">
                 <div>
                     <h4 className="m-0 font-weight-bold text-primary">
-                        <i className="fas fa-columns mr-2"></i>Kanban Projects
+                        <i className="fas fa-columns mr-2"></i>
+                        Kanban Projects
                     </h4>
                 </div>
+
                 <div>
                     {userId ? (
                         <div className="d-flex align-items-center">
@@ -81,16 +197,38 @@ function App() {
                                 role="button"
                                 tabIndex={0}
                                 title="Modifier mon profil"
-                                onClick={function () { return setShowProfileModal(true); }}
+                                onClick={function () {
+                                    setShowProfileModal(
+                                        true,
+                                    );
+                                }}
+                                onKeyDown={
+                                    handleProfileKeyDown
+                                }
                             >
-                                <i className="fas fa-user mr-1"></i> {userEmail || userId.slice(0, 8)}
+                                <i className="fas fa-user mr-1"></i>
+
+                                {userDisplayName ||
+                                    userEmail ||
+                                    userId.slice(
+                                        0,
+                                        8,
+                                    )}
                             </span>
-                            <Button size="sm" variant="outline-danger" onClick={handleLogout}>
-                                <i className="fas fa-sign-out-alt mr-1"></i> Déconnexion
+
+                            <Button
+                                size="sm"
+                                variant="outline-danger"
+                                onClick={handleLogout}
+                            >
+                                <i className="fas fa-sign-out-alt mr-1"></i>
+                                Déconnexion
                             </Button>
                         </div>
                     ) : (
-                        <span className="text-muted small">Non connecté</span>
+                        <span className="text-muted small">
+                            Non connecté
+                        </span>
                     )}
                 </div>
             </header>
@@ -99,27 +237,40 @@ function App() {
                 {!userId ? (
                     <Row className="justify-content-center mt-4">
                         <Col md={5}>
-                            <AuthCard onAuthenticated={handleUserAuthenticated} />
+                            <AuthCard
+                                onAuthenticated={
+                                    handleUserAuthenticated
+                                }
+                            />
                         </Col>
                     </Row>
                 ) : (
-                    <ProjectsView userId={userId} />
+                    <ProjectsView
+                        userId={userId}
+                    />
                 )}
             </Container>
 
             {showProfileModal && (
                 <ProfileModal
                     currentEmail={userEmail}
-                    onClose={function () { return setShowProfileModal(false); }}
-                    onUpdated={function (user) {
-                        setUserEmail(user.email || userEmail);
-                        setShowProfileModal(false);
+                    currentDisplayName={
+                        userDisplayName
+                    }
+                    onClose={function () {
+                        setShowProfileModal(
+                            false,
+                        );
                     }}
+                    onUpdated={
+                        handleProfileUpdated
+                    }
                 />
             )}
         </div>
     );
 }
+
 ReactDOM.render(
     <App />,
     document.getElementById('root'),

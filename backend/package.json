@@ -11,7 +11,8 @@
     "test": "jest --detectOpenHandles",
     "coverage": "jest --detectOpenHandles --coverage",
     "seed:legacy-sqlite": "node db/migration/create-sqlite-db.js",
-    "migrate:legacy-data": "node db/migration/migrate-sqlite-to-mysql.js"  
+    "migrate:legacy-data": "node db/migration/migrate-sqlite-to-mysql.js",
+    "migrate": "node db/migration/runMigrations.js"
   },
   "dependencies": {
     "bcrypt": "^6.0.0",
