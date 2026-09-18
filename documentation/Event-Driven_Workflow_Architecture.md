@@ -16,7 +16,8 @@ The global flow is built around **four distinct links**, from user intent to the
   - [Client UI (Browser)](#1-client-ui-browser)
   - [Backend REST API (Producer)](#2-backend-rest-api-producer)
   - [Redis (Internal Pub/Sub Transport)](#3-redis-internal-pubsub-transport)
-  - [WebSocket Handler (Consumer)](#4-websocket-handler--backend-library-consumer)
+  - [WebSocket Handler (Consumer 1)](#4-websocket-handler--backend-library-consumer-1)
+  - [Notifier (Consumer 2)](#5-notifier-consumer-2)
 - [Key Invariants](#key-invariants)
 - [Related Documentation](#related-documentation)
 
@@ -31,8 +32,9 @@ That split is intentional:
 | Concern | Channel | Role |
 |---|---|---|
 | Intent / mutation | HTTP REST | Authoritative write |
-| Internal broadcast | Redis Pub/Sub | Fan-out between backend instances |
-| Live UI update | WebSocket | Push to other browsers |
+| Internal broadcast | Redis Pub/Sub | Fan-out between backend instances and consumers |
+| Live UI update | WebSocket | Push to other browsers (Consumer 1) |
+| Side effects | Notifier process | Log / notify from the same events (Consumer 2) |
 
 The originating client never waits for its own event to come back over WebSocket. It applies an **Optimistic UI** update locally. An HTTP **`200 OK`** confirms that mutation. An HTTP **`4xx` or `5xx`** (business rule violated, conflict, or server error) **does not**: the client must **roll back immediately**. Other users only learn about a change through the event path, and only after a successful persist.
 
@@ -47,7 +49,7 @@ The originating client never waits for its own event to come back over WebSocket
 | 3 | **Event** | REST API → Redis | The validated command is published as a domain event |
 | 4 | **Live repercussion** | Redis → WebSocket servers → Browser B | Subscribed servers push the change to other clients on the board |
 
-Redis never talks to browsers. WebSocket servers never own business validation. The REST API never pushes frames to clients. Each link has one job.
+Redis never talks to browsers. WebSocket servers never own business validation. The REST API never pushes frames to clients. The Notifier never owns board broadcasts. Each link has one job.
 
 ---
 
@@ -64,16 +66,21 @@ Example: user A moves task `1` on a shared board. User B is connected to the sam
     │
     ├─►  2. Business validation & persistence (MySQL)
     │
-    ▼    3. EVENT : TaskMoved published via Redis protocol (PUBLISH)
+    ▼    3. EVENT : domain event published via Redis protocol (PUBLISH)
 [Redis Pub/Sub]
     │
-    │  4. Instant internal relay to subscribed servers (SUBSCRIBE)
-    ▼
-[WebSocket Server / Library]  (e.g. Socket.io, ws, FastAPI)
+    ├── 4a. SUBSCRIBE (consumer group: websocket-handler)
+    │      ▼
+    │   [WebSocket Handler — Consumer 1]
+    │      │
+    │      │  5. Send WebSocket frames (excluding A's Socket-ID)
+    │      ▼
+    │   [Browser B]
     │
-    │  5. Send WebSocket frames  (excluding A's Socket-ID)
-    ▼
-[Browser B (Other user connected to the board)]
+    └── 4b. SUBSCRIBE (consumer group: notifier) — independent process
+           ▼
+        [Notifier — Consumer 2]
+           │  Log event type + taskId + correlation id
 ```
 
 ### Step by step
@@ -81,8 +88,10 @@ Example: user A moves task `1` on a shared board. User B is connected to the sam
 1. **Command** — Browser A sends `POST /tasks/1/move` over HTTP. The request carries an `X-Socket-ID` header so the pipeline can later exclude this client from the live broadcast.
 2. **Validation & persistence** — The REST API authenticates the user, checks board constraints, and writes the new state (or the event) to MySQL. This is the source of truth.
 3. **Publish** — Once the write succeeds, the API converts the command into a domain event (`TaskMoved`) and `PUBLISH`es it on Redis.
-4. **Subscribe** — Every WebSocket-capable backend instance that is `SUBSCRIBE`d to the relevant Redis channel receives the message immediately, including instances that did not handle the original HTTP request.
-5. **Push** — The WebSocket layer turns the Redis payload into a standard WebSocket frame and sends it to clients in the board's **room**, **excluding** the socket that matches `X-Socket-ID`. Browser B updates in real time. Browser A already did, via Optimistic UI.
+4. **Subscribe** — Independent consumers `SUBSCRIBE` to the same Redis channels:
+   - **Consumer 1 (WebSocket Handler)** receives the message for board broadcast, including instances that did not handle the original HTTP request.
+   - **Consumer 2 (Notifier)** receives the same event in a **separate process / consumer group** (`notifier`) to log and notify. A crash or restart here must not affect Consumer 1.
+5. **Push** — The WebSocket layer turns the Redis payload into a standard WebSocket frame and sends it to clients in the board's **room**, **excluding** the socket that matches `X-Socket-ID`. Browser B updates in real time. Browser A already did, via Optimistic UI. The Notifier does not send frames.
 
 The HTTP response goes back to Browser A independently of step 5. **`200 OK`** confirms the optimistic local update; it is not the delivery mechanism for other users. **`4xx` / `5xx`** abort the pipeline at step 2: nothing is persisted, nothing is published, and Browser A must roll back (see below).
 
@@ -128,18 +137,32 @@ If validation fails, nothing is published. Redis and WebSocket never see an ille
 
 - Acts as an **in-memory megaphone**: `PUBLISH` in, `SUBSCRIBE` out.
 - **Never communicates directly with browsers.**
-- Lets **several backend instances** share events without talking to each other (horizontal scale). An HTTP request handled on instance 1 can still reach WebSocket clients attached to instance 2.
+- Lets **several backend instances and several consumers** share events without talking to each other (horizontal scale). An HTTP request handled on instance 1 can still reach WebSocket clients attached to instance 2 **and** the Notifier process.
+- Domain-event channels start with **`domain.events.TaskAssigned`**. Further channels (`TaskMoved`, `TaskCreated`, …) are reserved for later.
 
 Redis is transport, not a domain store and not a client gateway.
 
-### 4. WebSocket Handler / Backend Library (Consumer)
+### 4. WebSocket Handler / Backend Library (Consumer 1)
 
 - Listens continuously on the relevant Redis channels.
+- Consumer group identity: **`websocket-handler`**.
 - Takes the **text message** published by Redis and translates it into a **standard WebSocket frame**.
 - Pushes the event **only** to users connected to that board's **room**.
 - **Filters out the command emitter** using the `X-Socket-ID` from the original request, so Browser A does not replay its own move.
 
 Typical libraries: Socket.io, `ws`, FastAPI WebSockets. The choice of library does not change the contract: consume Redis, emit frames, exclude the originator.
+
+### 5. Notifier (Consumer 2)
+
+- Runs as **`node notifier.js`**: a dedicated process (Compose service `notifier`), **not** inside the WebSocket Handler.
+- Consumer group identity: **`notifier`**. It must never share `websocket-handler`.
+- Subscribes first to **`domain.events.TaskAssigned`**; other domain channels are added later.
+- Deserializes Redis payloads into **typed events** (`TaskAssignedEvent`: `type`, `taskId`, `correlationId`, …).
+- Logs **event type + taskId + correlation id**. Delivery (email, in-app) can be added later without touching Consumer 1.
+- Wraps **each** event in `try/catch`. One bad payload must not stall the subscriber loop.
+- A crash or restart of this process must **never** affect Consumer 1 or board broadcasts.
+
+See [Notifier.md](./Notifier.md) for channels, payload shape, how to run, and tests.
 
 ---
 
@@ -152,6 +175,7 @@ Typical libraries: Socket.io, `ws`, FastAPI WebSockets. The choice of library do
 5. **The emitter is excluded from the live push** (`X-Socket-ID`), so local state is not overwritten by a duplicate of its own action.
 6. **Redis never faces the browser.** It only fans events out between backend processes.
 7. **Any subscribed instance can deliver the event.** Scaling WebSocket servers does not require sticky command routing.
+8. **Notifier is an independent consumer.** It uses its own process and the `notifier` consumer group. Its failure, restart, or a poison event cannot stall Consumer 1 or board broadcasts.
 
 ---
 
@@ -162,3 +186,4 @@ Typical libraries: Socket.io, `ws`, FastAPI WebSockets. The choice of library do
 | [CONTRIBUTING.md](./CONTRIBUTING.md) | Contribution guidelines |
 | [TESTING.md](./TESTING.md) | Testing policy |
 | [CI-CD-PIPELINE.md](./CI-CD-PIPELINE.md) | CI/CD pipeline |
+| [Notifier.md](./Notifier.md) | Independent Redis subscriber (Consumer 2) |

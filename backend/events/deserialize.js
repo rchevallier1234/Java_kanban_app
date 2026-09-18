@@ -1,0 +1,120 @@
+const { Buffer } = require('node:buffer');
+const { EVENT_TYPES } = require('./types');
+const { getEventTypeForChannel } = require('./channels');
+
+function isPlainObject(value) {
+    return Boolean(value) && typeof value === 'object' && !Array.isArray(value) && !Buffer.isBuffer(value);
+}
+
+function requireNonEmptyString(value, field) {
+    if (typeof value !== 'string' || value.trim() === '') {
+        const error = new Error(`${field} is required`);
+        error.code = 'INVALID_EVENT_FIELD';
+        error.field = field;
+        throw error;
+    }
+
+    return value.trim();
+}
+
+function optionalString(value) {
+    if (value == null) {
+        return null;
+    }
+
+    return String(value);
+}
+
+function parsePayload(payload) {
+    if (payload == null) {
+        const error = new Error('Event payload is empty');
+        error.code = 'EMPTY_PAYLOAD';
+        throw error;
+    }
+
+    if (isPlainObject(payload)) {
+        return payload;
+    }
+
+    const raw = Buffer.isBuffer(payload) ? payload.toString('utf8') : String(payload);
+    if (raw.trim() === '') {
+        const error = new Error('Event payload is empty');
+        error.code = 'EMPTY_PAYLOAD';
+        throw error;
+    }
+
+    let parsed;
+    try {
+        parsed = JSON.parse(raw);
+    } catch (error) {
+        const wrapped = new Error('Event payload is not valid JSON');
+        wrapped.code = 'INVALID_JSON';
+        wrapped.cause = error;
+        throw wrapped;
+    }
+
+    if (!isPlainObject(parsed)) {
+        const error = new Error('Event payload must be a JSON object');
+        error.code = 'INVALID_PAYLOAD';
+        throw error;
+    }
+
+    return parsed;
+}
+
+function resolveEventType(data, channel) {
+    const channelType = getEventTypeForChannel(channel);
+    const payloadType = typeof data.type === 'string' && data.type.trim() !== ''
+        ? data.type.trim()
+        : null;
+
+    if (!payloadType && !channelType) {
+        const error = new Error('Event type is required');
+        error.code = 'MISSING_EVENT_TYPE';
+        throw error;
+    }
+
+    if (payloadType && channelType && payloadType !== channelType) {
+        const error = new Error(
+            `Event type mismatch: payload=${payloadType} channel=${channelType}`,
+        );
+        error.code = 'EVENT_TYPE_MISMATCH';
+        throw error;
+    }
+
+    return payloadType || channelType;
+}
+
+function deserializeTaskAssigned(data) {
+    return {
+        type: EVENT_TYPES.TASK_ASSIGNED,
+        taskId: requireNonEmptyString(data.taskId, 'taskId'),
+        correlationId: requireNonEmptyString(data.correlationId, 'correlationId'),
+        assigneeId: optionalString(data.assigneeId),
+        assignedBy: optionalString(data.assignedBy),
+        projectId: optionalString(data.projectId),
+        occurredAt: optionalString(data.occurredAt),
+    };
+}
+
+function deserializeDomainEvent(payload, channel) {
+    const data = parsePayload(payload);
+    const type = resolveEventType(data, channel);
+
+    switch (type) {
+        case EVENT_TYPES.TASK_ASSIGNED:
+            return deserializeTaskAssigned(data);
+        default: {
+            const error = new Error(`Unknown domain event type: ${type}`);
+            error.code = 'UNKNOWN_EVENT_TYPE';
+            throw error;
+        }
+    }
+}
+
+module.exports = {
+    deserializeDomainEvent,
+    parsePayload,
+    resolveEventType,
+    deserializeTaskAssigned,
+};

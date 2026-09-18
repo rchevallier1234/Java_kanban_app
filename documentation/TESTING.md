@@ -82,6 +82,15 @@ npm test
 
 CI runs this on every push and blocks merges on failure. Coverage reports should be reviewed in the PR, any uncovered branch should be justified or fixed before merge.
 
+Redis subscribers (Notifier) are tested with an in-memory mock client. Do not require a live Redis instance in unit tests. Assert that:
+
+- payloads deserialize into typed events (`TaskAssigned` today)
+- the log line includes **event type**, **taskId**, and **correlation id**
+- a poison / malformed event is caught and the next event is still processed
+- the Notifier uses the `notifier` consumer group and never joins `websocket-handler`
+
+See [Notifier.md](./Notifier.md) for the file map.
+
 ## 7. Checklist before opening a PR
 
 - [ ] Every `if`/`else`/`switch`/early-return branch I added has a test that hits it
