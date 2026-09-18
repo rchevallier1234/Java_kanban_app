@@ -1,16 +1,17 @@
 name: Setup Node
-description: Cache and install dependencies
+description: Install Node.js and backend/frontend dependencies
 runs:
   using: composite
   steps:
-    - name: Cache node_modules
-      uses: actions/cache@v3
+    - name: Setup Node.js
+      uses: actions/setup-node@v4
       with:
-        path: node_modules
-        key: ${{ runner.os }}-node-${{ hashFiles('package-lock.json') }}
-    - name: Install dependencies backend
+        node-version: '20'
+        cache: npm
+        cache-dependency-path: '**/package-lock.json'
+    - name: Install backend dependencies
       run: npm ci --prefix backend
       shell: bash
-    - name: Install dependencies frontend
+    - name: Install frontend dependencies
       run: npm ci --prefix frontend
       shell: bash
