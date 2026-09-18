@@ -2,6 +2,7 @@ const { EVENT_TYPES } = require('../../events/types');
 const {
     DOMAIN_EVENT_CHANNELS,
     NOTIFIER_SUBSCRIBED_CHANNELS,
+    WEBSOCKET_SUBSCRIBED_CHANNELS,
     CONSUMER_GROUPS,
     getEventTypeForChannel,
 } = require('../../events/channels');
@@ -28,6 +29,12 @@ describe('domain event channels', () => {
         expect(CONSUMER_GROUPS.NOTIFIER).toBe('notifier');
         expect(CONSUMER_GROUPS.WEBSOCKET_HANDLER).toBe('websocket-handler');
         expect(CONSUMER_GROUPS.NOTIFIER).not.toBe(CONSUMER_GROUPS.WEBSOCKET_HANDLER);
+    });
+
+    test('exposes TaskAssigned as the first subscribed websocket-handler channel', () => {
+        expect(WEBSOCKET_SUBSCRIBED_CHANNELS).toEqual([
+            DOMAIN_EVENT_CHANNELS.TASK_ASSIGNED,
+        ]);
     });
 
     test('maps the TaskAssigned channel to its event type and unknown channels to null', () => {

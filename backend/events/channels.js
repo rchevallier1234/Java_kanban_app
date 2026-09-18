@@ -16,6 +16,10 @@ const NOTIFIER_SUBSCRIBED_CHANNELS = Object.freeze([
     DOMAIN_EVENT_CHANNELS.TASK_ASSIGNED,
 ]);
 
+const WEBSOCKET_SUBSCRIBED_CHANNELS = Object.freeze([
+    DOMAIN_EVENT_CHANNELS.TASK_ASSIGNED,
+]);
+
 const CONSUMER_GROUPS = Object.freeze({
     WEBSOCKET_HANDLER: 'websocket-handler',
     NOTIFIER: 'notifier',
@@ -33,6 +37,7 @@ module.exports = {
     DOMAIN_EVENT_CHANNELS,
     CHANNEL_EVENT_TYPES,
     NOTIFIER_SUBSCRIBED_CHANNELS,
+    WEBSOCKET_SUBSCRIBED_CHANNELS,
     CONSUMER_GROUPS,
     getEventTypeForChannel,
 };

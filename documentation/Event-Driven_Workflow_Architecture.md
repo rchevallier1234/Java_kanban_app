@@ -144,11 +144,13 @@ Redis is transport, not a domain store and not a client gateway.
 
 ### 4. WebSocket Handler / Backend Library (Consumer 1)
 
-- Listens continuously on the relevant Redis channels.
-- Consumer group identity: **`websocket-handler`**.
+- Runs as **`node websocket.js`**: a dedicated process (Compose service `websocket-handler`), **not** inside the REST API.
+- Listens continuously on the relevant Redis channels (`SUBSCRIBE` mode).
+- Consumer group identity: **`websocket-handler`**. It must never share `notifier`.
 - Takes the **text message** published by Redis and translates it into a **standard WebSocket frame**.
 - Pushes the event **only** to users connected to that board's **room**.
 - **Filters out the command emitter** using the `X-Socket-ID` from the original request, so Browser A does not replay its own move.
+- Establishes a persistent Redis connection on startup, logs when that connection is ready, and retries if Redis restarts instead of exiting the process.
 
 Typical libraries: Socket.io, `ws`, FastAPI WebSockets. The choice of library does not change the contract: consume Redis, emit frames, exclude the originator.
 

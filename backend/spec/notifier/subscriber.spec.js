@@ -199,11 +199,16 @@ describe('notifier subscriber', () => {
     });
 
     test('does not import the HTTP app or a websocket handler module', () => {
-        const subscriberModule = require.resolve('../../notifier/subscriber');
-        const loaded = Object.keys(require.cache);
+        jest.resetModules();
+        const path = require('node:path');
+        const before = new Set(Object.keys(require.cache));
+        require('../../notifier/subscriber');
+        const loaded = Object.keys(require.cache).filter((file) => !before.has(file));
 
-        expect(loaded).toContain(subscriberModule);
-        expect(loaded.some((file) => file.endsWith('/app.js'))).toBe(false);
-        expect(loaded.some((file) => file.includes('websocket'))).toBe(false);
+        expect(loaded.some((file) => file.endsWith(`${path.sep}app.js`))).toBe(false);
+        expect(loaded.some((file) => (
+            file.includes(`${path.sep}websocket${path.sep}`)
+            || file.endsWith(`${path.sep}websocket.js`)
+        ))).toBe(false);
     });
 });

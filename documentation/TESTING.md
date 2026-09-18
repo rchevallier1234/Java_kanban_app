@@ -82,13 +82,14 @@ npm test
 
 CI runs this on every push and blocks merges on failure. Coverage reports should be reviewed in the PR, any uncovered branch should be justified or fixed before merge.
 
-Redis subscribers (Notifier) are tested with an in-memory mock client. Do not require a live Redis instance in unit tests. Assert that:
+Redis subscribers (Notifier and WebSocket Handler) are tested with an in-memory mock client. Do not require a live Redis instance in unit tests. Assert that:
 
 - payloads deserialize into typed events (`TaskAssigned` today)
 - the log line includes **event type**, **taskId**, and **correlation id**
 - `TaskAssigned` alerts only for a new assignee who is not the emitter; self-assignment, unchanged assignee, and unassignment are no-ops
 - a poison / malformed event is caught and the next event is still processed
 - the Notifier uses the `notifier` consumer group and never joins `websocket-handler`
+- the WebSocket Handler uses the `websocket-handler` consumer group, does not start HTTP, and retries Redis connection failures
 
 See [Notifier.md](./Notifier.md) for the file map.
 

@@ -7,8 +7,10 @@
   "scripts": {
     "dev": "nodemon -L index.js",
     "dev:notifier": "nodemon -L notifier.js",
+    "dev:websocket": "nodemon -L websocket.js",
     "start": "node index.js",
     "notifier": "node notifier.js",
+    "websocket": "node websocket.js",
     "lint": "eslint .",
     "test": "jest --detectOpenHandles",
     "coverage": "jest --detectOpenHandles --coverage"

@@ -72,6 +72,14 @@ npm run notifier --prefix backend
 ```
 > This is Consumer 2. It subscribes to `domain.events.TaskAssigned` in its own process and **does not** start with the API. A crash here must not affect WebSocket board broadcasts.
 
+### Start the WebSocket Handler (independent Redis subscriber)
+```bash
+npm run websocket --prefix backend
+```
+> This is Consumer 1. It subscribes to domain events in its own process and **does not** start the REST API. Redis connection drops are retried in-process.
+
+`docker compose up` also starts the `websocket-handler` service next to Redis, with no HTTP port published.
+
 ---
 
 ## 📚 Documentation

@@ -50,6 +50,21 @@ services:
         condition: service_healthy
     restart: unless-stopped
 
+  websocket-handler:
+    build:
+      context: ./backend
+    command: ["node", "websocket.js"]
+    environment:
+      NODE_ENV: production
+      NODE_OPTIONS: --dns-result-order=ipv4first
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      WEBSOCKET_CONSUMER_GROUP: websocket-handler
+    depends_on:
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+
   mysql:
     image: mysql:8.4
     environment:
