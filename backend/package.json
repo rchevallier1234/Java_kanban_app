@@ -6,7 +6,9 @@
   "license": "MIT",
   "scripts": {
     "dev": "nodemon -L index.js",
+    "dev:notifier": "nodemon -L notifier.js",
     "start": "node index.js",
+    "notifier": "node notifier.js",
     "lint": "eslint .",
     "test": "jest --detectOpenHandles",
     "seed:legacy-sqlite": "node db/migration/create-sqlite-db.js",
@@ -23,6 +25,7 @@
     "jsonwebtoken": "^9.0.3",
     "mysql2": "^3.24.4",
     "sqlite3": "^6.0.1",
+    "redis": "^6.2.1",
     "swagger-ui-express": "^5.0.1",
     "uuid": "^13.0.2",
     "wait-port": "^1.1.0",
