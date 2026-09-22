@@ -14,7 +14,7 @@ const updateItem = require('./routes/updateItem');
 const deleteItem = require('./routes/deleteItem');
 const projectRoutes = require('./routes/projectRoute');
 const taskRoutes = require('./routes/taskRoute');
-const profileRoutes = require('./routes/profileRoute');
+const profileRoutes = require('./routes/ProfileRoute');
 const columnRoutes = require('./routes/columnRoute');
 
 const app = express();
