@@ -691,7 +691,6 @@ function ProjectsView(props) {
                                             <option value="dueDate">Échéance</option>
                                         </Form.Control>
                                     </Form.Group>
-                                    <Form.Check type="switch" id="hide-completed" label="Masquer les tâches terminées" checked={hideCompleted} onChange={function (e) { return setHideCompleted(e.target.checked); }} />
                                 </div>
 
                                 <Row className="kanban-board-row">
