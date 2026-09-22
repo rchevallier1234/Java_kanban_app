@@ -12,14 +12,21 @@ servers:
 tags:
   - name: Authentication
     description: User registration, login and authentication
+
   - name: Profile
     description: User profile and personal data management
+
   - name: Projects
     description: Kanban project management
+
   - name: Kanban Tasks
     description: Kanban task management
+
   - name: Legacy Items
     description: Legacy Todo item management
+
+  - name: Columns
+    description: Board columns management
 
 paths:
   /auth/register:
@@ -622,6 +629,172 @@ paths:
         "500":
           $ref: "#/components/responses/InternalServerError"
 
+  /api/projects/{projectId}/columns:
+    post:
+      tags:
+        - Columns
+      summary: Create custom column
+      operationId: createColumn
+      security:
+        - cookieAuth: []
+      parameters:
+        - name: projectId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateColumnRequest"
+      responses:
+        "201":
+          description: Column created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ColumnResponse"
+        "400":
+          description: Invalid column data
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Project not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /api/projects/{projectId}/columns/reorder:
+    patch:
+      tags:
+        - Columns
+      summary: Batch update column positions/indices
+      operationId: reorderColumns
+      security:
+        - cookieAuth: []
+      parameters:
+        - name: projectId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ReorderColumnsRequest"
+      responses:
+        "200":
+          description: Columns reordered
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ColumnResponse"
+        "400":
+          description: Invalid reorder request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Project not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /api/columns/{id}:
+    patch:
+      tags:
+        - Columns
+      summary: Rename column
+      operationId: renameColumn
+      security:
+        - cookieAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RenameColumnRequest"
+      responses:
+        "200":
+          description: Column renamed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ColumnResponse"
+        "400":
+          description: Invalid name
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Column not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+    delete:
+      tags:
+        - Columns
+      summary: Delete column
+      operationId: deleteColumn
+      security:
+        - cookieAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: moveToColumnId
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+        - name: cascade
+          in: query
+          required: false
+          schema:
+            type: boolean
+      responses:
+        "204":
+          description: Column deleted
+        "400":
+          description: Column is non-empty or target column invalid
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Column not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
 components:
   securitySchemes:
     cookieAuth:
@@ -1073,3 +1246,70 @@ components:
       properties:
         error:
           type: string
+
+    CreateColumnRequest:
+      type: object
+      required:
+        - name
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 255
+          example: QA Review
+        order_index:
+          type: integer
+          minimum: 0
+          example: 3
+
+    RenameColumnRequest:
+      type: object
+      required:
+        - name
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 255
+          example: Done & Verified
+
+    ColumnOrderItem:
+      type: object
+      required:
+        - id
+      properties:
+        id:
+          type: string
+          format: uuid
+        order_index:
+          type: integer
+          minimum: 0
+
+    ReorderColumnsRequest:
+      type: object
+      required:
+        - columns
+      properties:
+        columns:
+          type: array
+          items:
+            $ref: "#/components/schemas/ColumnOrderItem"
+
+    ColumnResponse:
+      type: object
+      required:
+        - id
+        - project_id
+        - name
+        - order_index
+      properties:
+        id:
+          type: string
+          format: uuid
+        project_id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        order_index:
+          type: integer

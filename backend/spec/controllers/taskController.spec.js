@@ -42,12 +42,45 @@ describe('taskController unit tests', () => {
                 title: 'Implement endpoints',
                 description: 'desc',
                 columnId: 'col-1',
+                priority: undefined,
+                dueDate: undefined,
+                due_date: undefined,
+                assignedTo: undefined,
+                assigned_to: undefined,
             });
             expect(res.status).toHaveBeenCalledWith(201);
             expect(res.json).toHaveBeenCalledWith(createdTask);
         });
 
-        test('returns 400 Bad Request on validation errors (INVALID_TITLE, COLUMN_NOT_IN_PROJECT, etc.)', async () => {
+        test('passes priority, dueDate, and assignedTo to taskService', async () => {
+            req.params = { projectId: 'proj-1' };
+            req.body = {
+                title: 'Task with metadata',
+                priority: 'HIGH',
+                due_date: '2026-12-31T00:00:00.000Z',
+                assigned_to: 'user-456',
+            };
+
+            const createdTask = { id: 'task-2', priority: 'HIGH', due_date: '2026-12-31T00:00:00.000Z', assigned_to: 'user-456' };
+            taskService.createTask.mockResolvedValue(createdTask);
+
+            await taskController.create(req, res);
+
+            expect(taskService.createTask).toHaveBeenCalledWith('user-123', 'proj-1', {
+                title: 'Task with metadata',
+                description: undefined,
+                columnId: undefined,
+                priority: 'HIGH',
+                dueDate: undefined,
+                due_date: '2026-12-31T00:00:00.000Z',
+                assignedTo: undefined,
+                assigned_to: 'user-456',
+            });
+            expect(res.status).toHaveBeenCalledWith(201);
+            expect(res.json).toHaveBeenCalledWith(createdTask);
+        });
+
+        test('returns 400 Bad Request on validation errors (INVALID_TITLE, COLUMN_NOT_IN_PROJECT, INVALID_PRIORITY, etc.)', async () => {
             req.params = { projectId: 'proj-1' };
             req.body = { title: '' };
 
@@ -171,6 +204,37 @@ describe('taskController unit tests', () => {
             expect(taskService.updateTask).toHaveBeenCalledWith('user-123', 'task-1', {
                 title: 'Updated title',
                 description: 'Updated description',
+                priority: undefined,
+                dueDate: undefined,
+                due_date: undefined,
+                assignedTo: undefined,
+                assigned_to: undefined,
+            });
+            expect(res.status).toHaveBeenCalledWith(200);
+            expect(res.json).toHaveBeenCalledWith(updatedTask);
+        });
+
+        test('updates priority, dueDate, and assignedTo through update', async () => {
+            req.params = { id: 'task-1' };
+            req.body = {
+                priority: 'LOW',
+                due_date: '2026-12-01T00:00:00.000Z',
+                assigned_to: 'user-789',
+            };
+
+            const updatedTask = { id: 'task-1', priority: 'LOW', due_date: '2026-12-01T00:00:00.000Z', assigned_to: 'user-789' };
+            taskService.updateTask.mockResolvedValue(updatedTask);
+
+            await taskController.update(req, res);
+
+            expect(taskService.updateTask).toHaveBeenCalledWith('user-123', 'task-1', {
+                title: undefined,
+                description: undefined,
+                priority: 'LOW',
+                dueDate: undefined,
+                due_date: '2026-12-01T00:00:00.000Z',
+                assignedTo: undefined,
+                assigned_to: 'user-789',
             });
             expect(res.status).toHaveBeenCalledWith(200);
             expect(res.json).toHaveBeenCalledWith(updatedTask);
@@ -183,13 +247,13 @@ describe('taskController unit tests', () => {
             await taskController.update(req, res);
 
             expect(res.status).toHaveBeenCalledWith(400);
-            expect(res.json).toHaveBeenCalledWith({ error: 'Only title and description can be updated' });
+            expect(res.json).toHaveBeenCalledWith({ error: 'Only title, description, priority, due_date, and assigned_to can be updated' });
 
             req.body = { title: 'Valid', columnId: 'forbidden' };
             await taskController.update(req, res);
 
             expect(res.status).toHaveBeenCalledWith(400);
-            expect(res.json).toHaveBeenCalledWith({ error: 'Only title and description can be updated' });
+            expect(res.json).toHaveBeenCalledWith({ error: 'Only title, description, priority, due_date, and assigned_to can be updated' });
         });
 
         test('returns 400 Bad Request for invalid title or description', async () => {

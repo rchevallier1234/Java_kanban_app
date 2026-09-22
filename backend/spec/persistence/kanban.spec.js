@@ -254,6 +254,88 @@ describe('KanbanRepository (MySQL)', () => {
             ).rejects.toThrow(/foreign key constraint fails/);
         });
 
+        test('creates and retrieves a task with priority, due_date, and assigned_to', async () => {
+            const dueDate = '2026-12-31T23:59:59.000Z';
+            const task = await repo.createTask({
+                column_id: column.id,
+                project_id: project.id,
+                title: 'Assigned Task',
+                description: 'Full details',
+                priority: 'URGENT',
+                due_date: dueDate,
+                assigned_to: user.id,
+            });
+
+            expect(task).toBeDefined();
+            expect(task.id).toBeDefined();
+            expect(task.priority).toBe('URGENT');
+            expect(task.due_date).toBe(dueDate);
+            expect(task.assigned_to).toBe(user.id);
+
+            const fetched = await repo.getTask(task.id);
+            expect(fetched.priority).toBe('URGENT');
+            expect(fetched.due_date).toBe(dueDate);
+            expect(fetched.assigned_to).toBe(user.id);
+        });
+
+        test('updates task priority, due_date and assigned_to', async () => {
+            const task = await repo.createTask({
+                column_id: column.id,
+                project_id: project.id,
+                title: 'Initial',
+            });
+
+            expect(task.priority).toBe('MEDIUM');
+            expect(task.due_date).toBeNull();
+            expect(task.assigned_to).toBeNull();
+
+            const updated = await repo.updateTask(task.id, {
+                priority: 'HIGH',
+                due_date: '2026-11-01T12:00:00.000Z',
+                assigned_to: user.id,
+            });
+
+            expect(updated.priority).toBe('HIGH');
+            expect(updated.due_date).toBe('2026-11-01T12:00:00.000Z');
+            expect(updated.assigned_to).toBe(user.id);
+        });
+
+        test('filters tasks by priority and due_date in getTasksByProject', async () => {
+            await repo.createTask({
+                column_id: column.id,
+                project_id: project.id,
+                title: 'Task A',
+                priority: 'LOW',
+                due_date: '2026-10-15T10:00:00.000Z',
+            });
+            await repo.createTask({
+                column_id: column.id,
+                project_id: project.id,
+                title: 'Task B',
+                priority: 'HIGH',
+                due_date: '2026-10-20T10:00:00.000Z',
+            });
+
+            const lowTasks = await repo.getTasksByProject(project.id, { priority: 'LOW' });
+            expect(lowTasks).toHaveLength(1);
+            expect(lowTasks[0].title).toBe('Task A');
+
+            const dateTasks = await repo.getTasksByProject(project.id, { due_date: '2026-10-20' });
+            expect(dateTasks).toHaveLength(1);
+            expect(dateTasks[0].title).toBe('Task B');
+        });
+
+        test('throws foreign key error when assigned_to does not exist (error case)', async () => {
+            await expect(
+                repo.createTask({
+                    column_id: column.id,
+                    project_id: project.id,
+                    title: 'Invalid Assignee Task',
+                    assigned_to: '00000000-0000-0000-0000-000000000000',
+                }),
+            ).rejects.toThrow(/foreign key constraint fails/);
+        });
+
         test('deletes a task successfully', async () => {
             const task = await repo.createTask({
                 column_id: column.id,

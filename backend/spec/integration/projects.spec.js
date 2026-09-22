@@ -178,6 +178,85 @@ describe('Projects API Integration Tests (/api/projects)', () => {
             expect(res.body.tasks[0].id).toBe(task.id);
         });
 
+        test('filters project tasks by priority query parameter', async () => {
+            const project = await repo.createProject({
+                name: 'Filtered Project',
+                owner_id: user1.id,
+                withDefaultColumns: true,
+            });
+
+            const columns = await repo.getColumnsByProject(project.id);
+
+            await repo.createTask({
+                column_id: columns[0].id,
+                project_id: project.id,
+                title: 'Low task',
+                priority: 'LOW',
+            });
+            await repo.createTask({
+                column_id: columns[0].id,
+                project_id: project.id,
+                title: 'Urgent task',
+                priority: 'URGENT',
+            });
+
+            const res = await request(app)
+                .get(`/api/projects/${project.id}?priority=URGENT`)
+                .set('x-user-id', user1.id);
+
+            expect(res.status).toBe(200);
+            expect(res.body.tasks).toHaveLength(1);
+            expect(res.body.tasks[0].title).toBe('Urgent task');
+            expect(res.body.tasks[0].priority).toBe('URGENT');
+            expect(res.body.columns[0].tasks).toHaveLength(1);
+            expect(res.body.columns[0].tasks[0].title).toBe('Urgent task');
+        });
+
+        test('filters project tasks by due_date query parameter', async () => {
+            const project = await repo.createProject({
+                name: 'Date Filter Project',
+                owner_id: user1.id,
+                withDefaultColumns: true,
+            });
+
+            const columns = await repo.getColumnsByProject(project.id);
+
+            await repo.createTask({
+                column_id: columns[0].id,
+                project_id: project.id,
+                title: 'Due today',
+                due_date: '2026-12-25T08:00:00.000Z',
+            });
+            await repo.createTask({
+                column_id: columns[0].id,
+                project_id: project.id,
+                title: 'Due tomorrow',
+                due_date: '2026-12-26T08:00:00.000Z',
+            });
+
+            const res = await request(app)
+                .get(`/api/projects/${project.id}?due_date=2026-12-25`)
+                .set('x-user-id', user1.id);
+
+            expect(res.status).toBe(200);
+            expect(res.body.tasks).toHaveLength(1);
+            expect(res.body.tasks[0].title).toBe('Due today');
+        });
+
+        test('returns 400 Bad Request if priority filter is invalid', async () => {
+            const project = await repo.createProject({
+                name: 'Filter Test Project',
+                owner_id: user1.id,
+            });
+
+            const res = await request(app)
+                .get(`/api/projects/${project.id}?priority=INVALID`)
+                .set('x-user-id', user1.id);
+
+            expect(res.status).toBe(400);
+            expect(res.body.error).toMatch(/priority filter must be one of/i);
+        });
+
         test('returns 404 Not Found if project does not exist', async () => {
             const res = await request(app)
                 .get('/api/projects/00000000-0000-0000-0000-000000000000')

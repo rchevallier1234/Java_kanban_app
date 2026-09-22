@@ -15,6 +15,7 @@ const deleteItem = require('./routes/deleteItem');
 const projectRoutes = require('./routes/projectRoute');
 const taskRoutes = require('./routes/taskRoute');
 const profileRoutes = require('./routes/profileRoute');
+const columnRoutes = require('./routes/columnRoute');
 
 const app = express();
 
@@ -54,7 +55,9 @@ const openApiDocument = YAML.parse(
 );
 
 app.get('/api-docs.json', (req, res) => {
-    return res.status(200).json(openApiDocument);
+    return res
+        .status(200)
+        .json(openApiDocument);
 });
 
 app.use(
@@ -62,7 +65,8 @@ app.use(
     swaggerUi.serve,
     swaggerUi.setup(openApiDocument, {
         customSiteTitle: 'Todo Kanban API',
-        customCss: '.swagger-ui .topbar { display: none }',
+        customCss:
+            '.swagger-ui .topbar { display: none }',
     }),
 );
 
@@ -78,10 +82,31 @@ app.use('/api/projects', projectRoutes);
 app.use('/tasks', taskRoutes);
 app.use('/api/tasks', taskRoutes);
 
-app.get('/items', requireAuth, getItems);
-app.post('/items', requireAuth, addItem);
-app.put('/items/:id', requireAuth, updateItem);
-app.delete('/items/:id', requireAuth, deleteItem);
+app.use('/columns', columnRoutes);
+app.use('/api/columns', columnRoutes);
 
+app.get(
+    '/items',
+    requireAuth,
+    getItems,
+);
+
+app.post(
+    '/items',
+    requireAuth,
+    addItem,
+);
+
+app.put(
+    '/items/:id',
+    requireAuth,
+    updateItem,
+);
+
+app.delete(
+    '/items/:id',
+    requireAuth,
+    deleteItem,
+);
 
 module.exports = app;

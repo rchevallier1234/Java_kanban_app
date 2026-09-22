@@ -147,6 +147,35 @@ describe('projectController', () => {
             expect(res.json).toHaveBeenCalledWith(fullProject);
         });
 
+        test('passes priority and due_date query filters to projectService', async () => {
+            req.params = { id: 'proj-1' };
+            req.query = { priority: 'HIGH', due_date: '2026-12-31' };
+
+            projectService.getProjectById.mockResolvedValue({ id: 'proj-1', tasks: [] });
+
+            await projectController.getById(req, res);
+
+            expect(projectService.getProjectById).toHaveBeenCalledWith('user-123', 'proj-1', {
+                priority: 'HIGH',
+                due_date: '2026-12-31',
+            });
+            expect(res.status).toHaveBeenCalledWith(200);
+        });
+
+        test('returns 400 Bad Request on invalid priority or due_date query filter', async () => {
+            req.params = { id: 'proj-1' };
+            req.query = { priority: 'INVALID_P' };
+
+            const err = new Error('Priority filter must be one of: LOW, MEDIUM, HIGH, URGENT');
+            err.code = 'INVALID_PRIORITY_FILTER';
+            projectService.getProjectById.mockRejectedValue(err);
+
+            await projectController.getById(req, res);
+
+            expect(res.status).toHaveBeenCalledWith(400);
+            expect(res.json).toHaveBeenCalledWith({ error: 'Priority filter must be one of: LOW, MEDIUM, HIGH, URGENT' });
+        });
+
         test('returns 404 Not Found when project does not exist or user lacks access', async () => {
             req.params = { id: 'other-proj' };
             const error = new Error('Project not found');

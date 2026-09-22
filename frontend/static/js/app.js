@@ -20,6 +20,11 @@ function App() {
     var setUserDisplayName =
         displayNameState[1];
 
+    var currentUserState = useState({});
+    var currentUser = currentUserState[0];
+    var setCurrentUser =
+        currentUserState[1];
+
     var sessionLoadingState = useState(true);
     var sessionLoading =
         sessionLoadingState[0];
@@ -84,11 +89,14 @@ function App() {
                 setUserDisplayName(
                     user.displayName || '',
                 );
+
+                setCurrentUser(user);
             })
             .catch(function (error) {
                 setUserId('');
                 setUserEmail('');
                 setUserDisplayName('');
+                setCurrentUser({});
 
                 if (error.status === 401) {
                     window.location.replace(
@@ -122,9 +130,17 @@ function App() {
         setUserDisplayName(
             user.displayName || '',
         );
+
+        setCurrentUser(user);
     }
 
     function handleProfileUpdated(user) {
+        setUserId(
+            user.id ||
+            user.userId ||
+            userId,
+        );
+
         setUserEmail(
             user.email ||
             userEmail,
@@ -132,6 +148,14 @@ function App() {
 
         setUserDisplayName(
             user.displayName || '',
+        );
+
+        setCurrentUser(
+            Object.assign(
+                {},
+                currentUser,
+                user,
+            ),
         );
 
         setShowProfileModal(false);
@@ -143,6 +167,7 @@ function App() {
             event.key === ' '
         ) {
             event.preventDefault();
+
             setShowProfileModal(true);
         }
     }
@@ -166,6 +191,7 @@ function App() {
             setUserId('');
             setUserEmail('');
             setUserDisplayName('');
+            setCurrentUser({});
 
             window.location.replace('/');
         }
@@ -247,6 +273,7 @@ function App() {
                 ) : (
                     <ProjectsView
                         userId={userId}
+                        currentUser={currentUser}
                     />
                 )}
             </Container>
