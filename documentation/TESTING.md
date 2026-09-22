@@ -90,6 +90,7 @@ Redis subscribers (Notifier and WebSocket Handler) are tested with an in-memory 
 - a poison / malformed event is caught and the next event is still processed
 - the Notifier uses the `notifier` consumer group and never joins `websocket-handler`
 - the WebSocket Handler uses the `websocket-handler` consumer group, does not start HTTP, and retries Redis connection failures
+- live board broadcasts skip the originator socket (`X-Socket-ID`); missing, invalid, or disconnected ids fall back to a full room broadcast without throwing
 
 See [Notifier.md](./Notifier.md) for the file map.
 
