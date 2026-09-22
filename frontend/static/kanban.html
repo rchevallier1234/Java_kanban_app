@@ -162,6 +162,63 @@
             box-shadow: 0 1px 1px rgba(18, 48, 75, 0.06) !important;
         }
 
+        .kanban-task-card-overdue {
+            border: 2px solid #c0392b !important;
+            background: #fff7f5;
+        }
+
+        .task-card-metadata {
+            display: flex;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 6px;
+        }
+
+        .task-priority-badge,
+        .task-due-date-badge {
+            display: inline-flex;
+            align-items: center;
+            min-height: 22px;
+            padding: 3px 8px;
+            border-radius: 9999px;
+            font-size: 0.7rem;
+            font-weight: 700;
+        }
+
+        .task-priority-low { color: #216e39; background: #dcf5e3; }
+        .task-priority-medium { color: #856404; background: #fff3cd; }
+        .task-priority-urgent { color: #9d2f25; background: #fbded9; }
+        .task-due-date-badge { color: #35566b; background: #e6eef0; }
+        .task-due-date-overdue { color: #9d2f25; background: #fbded9; }
+        .task-assignee-avatar {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            width: 25px;
+            height: 25px;
+            border-radius: 50%;
+            color: #fff;
+            background: var(--brand-green);
+            font-size: 0.65rem;
+            font-weight: 700;
+        }
+
+        .kanban-board-controls {
+            display: grid;
+            grid-template-columns: minmax(140px, 1fr) minmax(160px, 1fr) auto;
+            align-items: end;
+            gap: 14px;
+            background: rgba(246, 243, 236, 0.8);
+            border: 1px solid var(--board-border);
+            border-radius: 12px;
+        }
+
+        .task-form-metadata-row {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 12px;
+        }
+
         .kanban-task-title {
             color: var(--board-ink);
             font-size: 0.92rem;

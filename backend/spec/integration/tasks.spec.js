@@ -129,6 +129,69 @@ describe('Tasks API Integration Tests (/api/projects/:projectId/tasks & /api/tas
             expect(res.body.column_id).toBe(inProgressCol.id);
         });
 
+        test('creates task with priority, due_date, and assigned_to', async () => {
+            const futureDate = new Date(Date.now() + 86400000).toISOString();
+            const res = await request(app)
+                .post(`/api/projects/${user1Project.id}/tasks`)
+                .set('x-user-id', user1.id)
+                .send({
+                    title: 'Important task',
+                    priority: 'HIGH',
+                    due_date: futureDate,
+                    assigned_to: user1.id,
+                });
+
+            expect(res.status).toBe(201);
+            expect(res.body.priority).toBe('HIGH');
+            expect(res.body.due_date).toBe(futureDate);
+            expect(res.body.assigned_to).toBe(user1.id);
+
+            const dbTask = await repo.getTask(res.body.id);
+            expect(dbTask.priority).toBe('HIGH');
+            expect(dbTask.due_date).toBe(futureDate);
+            expect(dbTask.assigned_to).toBe(user1.id);
+        });
+
+        test('returns 400 Bad Request when priority is invalid', async () => {
+            const res = await request(app)
+                .post(`/api/projects/${user1Project.id}/tasks`)
+                .set('x-user-id', user1.id)
+                .send({
+                    title: 'Task invalid priority',
+                    priority: 'CRITICAL',
+                });
+
+            expect(res.status).toBe(400);
+            expect(res.body.error).toMatch(/priority must be one of/i);
+        });
+
+        test('returns 400 Bad Request when due_date is in the past', async () => {
+            const pastDate = new Date(Date.now() - 86400000).toISOString();
+            const res = await request(app)
+                .post(`/api/projects/${user1Project.id}/tasks`)
+                .set('x-user-id', user1.id)
+                .send({
+                    title: 'Task past due date',
+                    due_date: pastDate,
+                });
+
+            expect(res.status).toBe(400);
+            expect(res.body.error).toMatch(/cannot be in the past/i);
+        });
+
+        test('returns 400 Bad Request when assigned_to user does not exist', async () => {
+            const res = await request(app)
+                .post(`/api/projects/${user1Project.id}/tasks`)
+                .set('x-user-id', user1.id)
+                .send({
+                    title: 'Task non-existent assignee',
+                    assigned_to: '00000000-0000-0000-0000-000000000000',
+                });
+
+            expect(res.status).toBe(400);
+            expect(res.body.error).toMatch(/assigned user not found/i);
+        });
+
         test('returns 400 Bad Request when title is missing or whitespace', async () => {
             const res1 = await request(app)
                 .post(`/api/projects/${user1Project.id}/tasks`)
@@ -300,6 +363,49 @@ describe('Tasks API Integration Tests (/api/projects/:projectId/tasks & /api/tas
             expect(dbTask.description).toBe('Edited description');
         });
 
+        test('updates task priority, due_date, and assigned_to through PATCH', async () => {
+            const futureDate = new Date(Date.now() + 100000000).toISOString();
+            const res = await request(app)
+                .patch(`/api/tasks/${createdTask.id}`)
+                .set('x-user-id', user1.id)
+                .send({
+                    priority: 'URGENT',
+                    due_date: futureDate,
+                    assigned_to: user1.id,
+                });
+
+            expect(res.status).toBe(200);
+            expect(res.body.priority).toBe('URGENT');
+            expect(res.body.due_date).toBe(futureDate);
+            expect(res.body.assigned_to).toBe(user1.id);
+
+            const dbTask = await repo.getTask(createdTask.id);
+            expect(dbTask.priority).toBe('URGENT');
+            expect(dbTask.due_date).toBe(futureDate);
+            expect(dbTask.assigned_to).toBe(user1.id);
+        });
+
+        test('returns 400 Bad Request on PATCH with invalid priority', async () => {
+            const res = await request(app)
+                .patch(`/api/tasks/${createdTask.id}`)
+                .set('x-user-id', user1.id)
+                .send({ priority: 'INVALID_VALUE' });
+
+            expect(res.status).toBe(400);
+            expect(res.body.error).toMatch(/priority must be one of/i);
+        });
+
+        test('returns 400 Bad Request on PATCH with past due_date', async () => {
+            const pastDate = new Date(Date.now() - 500000).toISOString();
+            const res = await request(app)
+                .patch(`/api/tasks/${createdTask.id}`)
+                .set('x-user-id', user1.id)
+                .send({ due_date: pastDate });
+
+            expect(res.status).toBe(400);
+            expect(res.body.error).toMatch(/cannot be in the past/i);
+        });
+
         test('updates only the description when title is omitted', async () => {
             const res = await request(app)
                 .patch(`/api/tasks/${createdTask.id}`)
@@ -330,7 +436,7 @@ describe('Tasks API Integration Tests (/api/projects/:projectId/tasks & /api/tas
                 .send({ title: 'Valid', columnId: u1Columns[1].id });
 
             expect(res.status).toBe(400);
-            expect(res.body.error).toMatch(/only title and description can be updated/i);
+            expect(res.body.error).toMatch(/can be updated/i);
         });
 
         test('returns 404 Not Found when task does not exist', async () => {

@@ -35,14 +35,28 @@ async function getProjects(userId, repo = getKanbanRepo()) {
     return repo.getProjectsByOwner(userId);
 }
 
-async function getProjectById(userId, projectId, repo = getKanbanRepo()) {
+const VALID_PRIORITIES = ['LOW', 'MEDIUM', 'HIGH', 'URGENT'];
+
+async function getProjectById(userId, projectId, filters = {}, repo) {
+    let actualFilters = filters;
+    let actualRepo = repo;
+
+    if (filters && typeof filters.getProject === 'function') {
+        actualRepo = filters;
+        actualFilters = {};
+    }
+
+    if (!actualRepo) {
+        actualRepo = getKanbanRepo();
+    }
+
     if (!projectId || typeof projectId !== 'string') {
         const error = new Error('Project ID is required');
         error.code = 'INVALID_PROJECT_ID';
         throw error;
     }
 
-    const project = await repo.getProject(projectId);
+    const project = await actualRepo.getProject(projectId);
 
     if (!project || project.owner_id !== userId) {
         const error = new Error('Project not found');
@@ -50,8 +64,29 @@ async function getProjectById(userId, projectId, repo = getKanbanRepo()) {
         throw error;
     }
 
-    const columns = await repo.getColumnsByProject(projectId);
-    const tasks = await repo.getTasksByProject(projectId);
+    const sanitizedFilters = {};
+    if (actualFilters.priority) {
+        const p = typeof actualFilters.priority === 'string' ? actualFilters.priority.toUpperCase() : '';
+        if (!VALID_PRIORITIES.includes(p)) {
+            const error = new Error(`Priority filter must be one of: ${VALID_PRIORITIES.join(', ')}`);
+            error.code = 'INVALID_PRIORITY_FILTER';
+            throw error;
+        }
+        sanitizedFilters.priority = p;
+    }
+
+    const rawDueDate = actualFilters.due_date || actualFilters.dueDate;
+    if (rawDueDate) {
+        if (typeof rawDueDate !== 'string' || isNaN(new Date(rawDueDate).getTime())) {
+            const error = new Error('Due date filter must be a valid date string');
+            error.code = 'INVALID_DUE_DATE_FILTER';
+            throw error;
+        }
+        sanitizedFilters.due_date = rawDueDate;
+    }
+
+    const columns = await actualRepo.getColumnsByProject(projectId);
+    const tasks = await actualRepo.getTasksByProject(projectId, sanitizedFilters);
 
     const columnsWithTasks = columns.map(col => ({
         ...col,
