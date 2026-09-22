@@ -2,9 +2,14 @@ name: CI/CD Pipeline
 
 on:
   push:
-    branches: [main, develop]
   pull_request:
-    branches: [main, develop]
+  workflow_dispatch:
+
+# Epitech org runners: GitHub-hosted labels like ubuntu-latest hit budget limits.
+# Use self-hosted runners as instructed.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 defaults:
   run:
@@ -13,7 +18,8 @@ defaults:
 jobs:
   lint:
     name: Lint
-    runs-on: ubuntu-latest
+    runs-on: self-hosted
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/setup-node
@@ -24,33 +30,41 @@ jobs:
 
   test:
     name: Test
-    runs-on: ubuntu-latest
+    runs-on: self-hosted
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/setup-node
-      - name: Run tests with coverage
-        run: npm test --prefix backend -- --coverage --watchAll=false 
+      - name: Run frontend tests
+        run: npm test --prefix frontend
+      - name: Run backend tests with coverage
+        run: npm test --prefix backend -- --coverage --watchAll=false --forceExit
       - name: Upload coverage report
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: coverage-report
-          path: coverage/
+          path: backend/coverage/
+          if-no-files-found: warn
 
   security:
     name: Security Audit
-    runs-on: ubuntu-latest
-    needs: [lint, test]
+    runs-on: self-hosted
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/setup-node
-      - name: Audit dependencies
-        run: npm audit --audit-level=moderate --fail-on-audit --prefix backend
+      - name: Audit backend dependencies
+        run: npm audit --audit-level=moderate --prefix backend
+      - name: Audit frontend dependencies
+        run: npm audit --audit-level=moderate --prefix frontend
 
   notify:
-    name: 📢 Notify Failure (Discord)
-    runs-on: ubuntu-latest
+    name: Notify Failure (Discord)
+    runs-on: self-hosted
     needs: [lint, test, security]
     if: failure()
+    timeout-minutes: 5
     steps:
       - name: Send Discord notification
         run: |
@@ -70,3 +84,4 @@ jobs:
               }]
             }' \
             "${{ secrets.DISCORD_WEBHOOK }}"
+
