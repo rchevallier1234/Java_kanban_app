@@ -66,6 +66,14 @@
             border-radius: 9999px;
             font-size: 0.85rem;
             font-weight: 500;
+            cursor: pointer;
+            transition: background 0.15s ease;
+        }
+
+        .user-badge:hover,
+        .user-badge:focus {
+            background: #d9e6ea;
+            outline: none;
         }
 
         .card {
@@ -498,10 +506,97 @@
             z-index: 60;
         }
 
-        .project-popup-card {
-            width: min(420px, calc(100vw - 48px));
-            border-radius: 18px;
-            box-shadow: 0 22px 60px rgba(18, 48, 75, 0.2);
+        .profile-popup-card {
+            width: min(960px, calc(100vw - 48px));
+            max-height: calc(100vh - 48px);
+            overflow-y: auto;
+            overscroll-behavior: contain;
+        }
+
+        .profile-popup-header {
+            position: sticky;
+            top: -24px;
+            z-index: 5;
+            margin: -24px -24px 24px;
+            padding: 20px 24px;
+            background: #ffffff;
+            border-bottom: 1px solid var(--board-border);
+        }
+
+        .profile-popup-grid {
+            display: grid;
+            grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+            gap: 24px;
+            align-items: start;
+        }
+
+        .profile-popup-section {
+            padding: 22px;
+            background: #ffffff;
+            border: 1px solid var(--board-border);
+            border-radius: 14px;
+        }
+
+        .profile-popup-section h6 {
+            margin-bottom: 18px;
+        }
+
+        .profile-popup-footer {
+            display: grid;
+            grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+            gap: 24px;
+            margin-top: 24px;
+        }
+
+        .profile-popup-danger {
+            border-color: rgba(220, 53, 69, 0.25);
+            background: rgba(220, 53, 69, 0.03);
+        }
+
+        .profile-popup-danger .form-control {
+            background: #ffffff;
+        }
+
+        .profile-popup-card::-webkit-scrollbar {
+            width: 9px;
+        }
+
+        .profile-popup-card::-webkit-scrollbar-track {
+            background: transparent;
+        }
+
+        .profile-popup-card::-webkit-scrollbar-thumb {
+            background: rgba(18, 48, 75, 0.18);
+            border-radius: 9999px;
+        }
+
+        @media (max-width: 760px) {
+            .project-popup-backdrop {
+                align-items: flex-start;
+                padding: 12px;
+            }
+
+            .profile-popup-card {
+                width: 100%;
+                max-height: calc(100vh - 24px);
+                padding: 18px !important;
+            }
+
+            .profile-popup-header {
+                top: -18px;
+                margin: -18px -18px 18px;
+                padding: 16px 18px;
+            }
+
+            .profile-popup-grid,
+            .profile-popup-footer {
+                grid-template-columns: 1fr;
+                gap: 16px;
+            }
+
+            .profile-popup-section {
+                padding: 18px;
+            }
         }
 
         .project-popup-actions {
@@ -639,6 +734,7 @@
     <script src="js/config.js"></script>
     <script type="text/babel" src="js/common.js"></script>
     <script type="text/babel" src="js/auth-card.js"></script>
+    <script type="text/babel" src="js/profile-card.js"></script>
     <script type="text/babel" src="js/projects-board.js"></script>
     <script
         type="text/babel"

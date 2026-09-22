@@ -11,6 +11,9 @@
     "notifier": "node notifier.js",
     "lint": "eslint .",
     "test": "jest --detectOpenHandles",
+    "seed:legacy-sqlite": "node db/migration/create-sqlite-db.js",
+    "migrate:legacy-data": "node db/migration/migrate-sqlite-to-mysql.js",
+    "migrate": "node db/migration/runMigrations.js",
     "coverage": "jest --coverage --coverageReporters=\"text-summary\""
   },
   "dependencies": {
@@ -28,7 +31,8 @@
     "dotenv": "^17.4.2",
     "express": "^5.2.1",
     "jsonwebtoken": "^9.0.3",
-    "mysql2": "^3.16.1",
+    "mysql2": "^3.24.4",
+    "sqlite3": "^6.0.1",
     "redis": "^6.2.1",
     "swagger-ui-express": "^5.0.1",
     "uuid": "^13.0.2",
