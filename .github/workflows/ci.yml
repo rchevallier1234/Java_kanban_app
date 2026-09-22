@@ -37,8 +37,8 @@ jobs:
       - uses: ./.github/actions/setup-node
       - name: Run frontend tests
         run: npm test --prefix frontend
-      - name: Run backend tests with coverage
-        run: npm test --prefix backend -- --coverage --watchAll=false --forceExit
+      - name: Run backend coverage
+        run: npm run coverage --prefix backend -- --watchAll=false --forceExit
       - name: Upload coverage report
         if: always()
         uses: actions/upload-artifact@v4
