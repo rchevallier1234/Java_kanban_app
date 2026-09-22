@@ -13,6 +13,9 @@ function App() {
     var _useState2 = useState('');
     var userEmail = _useState2[0];
     var setUserEmail = _useState2[1];
+    var _useState4 = useState({});
+    var currentUser = _useState4[0];
+    var setCurrentUser = _useState4[1];
     var _useState3 = useState(true);
     var sessionLoading = _useState3[0];
     var setSessionLoading = _useState3[1];
@@ -25,6 +28,7 @@ function App() {
 
                 setUserId(user.id || user.userId || '');
                 setUserEmail(user.email || '');
+                setCurrentUser(user);
             })
             .catch(error => {
                 if (error.message !== 'Authentication required') {
@@ -39,6 +43,7 @@ function App() {
     var handleUserAuthenticated = function (user) {
         setUserId(user.id || user.userId || '');
         setUserEmail(user.email || '');
+        setCurrentUser(user);
     };
 
     var handleLogout = async function () {
@@ -94,7 +99,7 @@ function App() {
                         </Col>
                     </Row>
                 ) : (
-                    <ProjectsView userId={userId} />
+                    <ProjectsView userId={userId} currentUser={currentUser} />
                 )}
             </Container>
         </div>
