@@ -41,6 +41,20 @@ services:
         condition: service_started
     restart: unless-stopped
 
+  notifier:
+    build:
+      context: ./backend
+    command: ["node", "notifier.js"]
+    environment:
+      NODE_ENV: production
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      NOTIFIER_CONSUMER_GROUP: notifier
+    depends_on:
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+
   mysql:
     image: mysql:8.4
     environment:

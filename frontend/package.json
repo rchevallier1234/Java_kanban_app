@@ -6,11 +6,13 @@
   "scripts": {
     "dev": "serve static -l 3001",
     "start": "serve static -l 3001",
-    "lint": "eslint ."
+    "lint": "eslint .",
+    "test": "node --test test/task-metadata.test.js"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
     "eslint": "^10.0.0",
+    "globals": "^17.12.0",
     "serve": "^14.2.5"
   }
 }

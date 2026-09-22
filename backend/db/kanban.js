@@ -1,5 +1,19 @@
 const crypto = require('node:crypto');
 
+function toMysqlDateTime(value, db) {
+    if (!value || db.tables) {
+        return value;
+    }
+
+    const parsed = value instanceof Date ? value : new Date(value);
+    if (Number.isNaN(parsed.getTime())) {
+        return value;
+    }
+
+    const pad = number => String(number).padStart(2, '0');
+    return `${parsed.getUTCFullYear()}-${pad(parsed.getUTCMonth() + 1)}-${pad(parsed.getUTCDate())} ${pad(parsed.getUTCHours())}:${pad(parsed.getUTCMinutes())}:${pad(parsed.getUTCSeconds())}`;
+}
+
 const DEFAULT_COLUMNS = ['To Do', 'In Progress', 'Done'];
 
 class KanbanRepository {
@@ -189,7 +203,7 @@ class KanbanRepository {
 
         await this._execute(
             'INSERT INTO tasks (id, column_id, project_id, title, description, priority, due_date, assigned_to) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
-            [id, column_id, project_id, title, description, priority, due_date, assigned_to],
+            [id, column_id, project_id, title, description, priority, toMysqlDateTime(due_date, this.db), assigned_to],
         );
 
         return this.getTask(id);
@@ -254,7 +268,7 @@ class KanbanRepository {
         for (const field of allowedFields) {
             if (fields[field] !== undefined) {
                 updates.push(`${field} = ?`);
-                params.push(fields[field]);
+                params.push(field === 'due_date' ? toMysqlDateTime(fields[field], this.db) : fields[field]);
             }
         }
 
