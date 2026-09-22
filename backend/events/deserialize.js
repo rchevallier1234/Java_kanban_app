@@ -1,6 +1,7 @@
 const { Buffer } = require('node:buffer');
 const { EVENT_TYPES } = require('./types');
 const { getEventTypeForChannel } = require('./channels');
+const { extractOriginatorSocketId } = require('./socketId');
 
 function isPlainObject(value) {
     return Boolean(value) && typeof value === 'object' && !Array.isArray(value) && !Buffer.isBuffer(value);
@@ -85,6 +86,18 @@ function resolveEventType(data, channel) {
     return payloadType || channelType;
 }
 
+function extractEventMeta(data) {
+    if (isPlainObject(data.meta)) {
+        return { ...data.meta };
+    }
+
+    if (isPlainObject(data.metadata)) {
+        return { ...data.metadata };
+    }
+
+    return null;
+}
+
 function deserializeTaskAssigned(data) {
     return {
         type: EVENT_TYPES.TASK_ASSIGNED,
@@ -95,6 +108,8 @@ function deserializeTaskAssigned(data) {
         previousAssigneeId: optionalString(data.previousAssigneeId),
         projectId: optionalString(data.projectId),
         occurredAt: optionalString(data.occurredAt),
+        socketId: extractOriginatorSocketId(data),
+        meta: extractEventMeta(data),
     };
 }
 
@@ -118,4 +133,5 @@ module.exports = {
     parsePayload,
     resolveEventType,
     deserializeTaskAssigned,
+    extractEventMeta,
 };

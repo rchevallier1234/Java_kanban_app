@@ -57,6 +57,30 @@ describe('startWebsocketHandler', () => {
         }
     });
 
+    test('injects board rooms into the event handler', async () => {
+        const handleEvent = jest.fn();
+        const rooms = { list: jest.fn(() => []) };
+        const redis = new MockRedisSubscriber();
+
+        await startWebsocketHandler({
+            createRedis: () => redis,
+            createSubscriber: ({ handleEvent: bound }) => {
+                bound({ type: 'TaskAssigned' }, { logger: { info: jest.fn() } });
+                return {
+                    start: jest.fn().mockResolvedValue(undefined),
+                    consumerGroup: CONSUMER_GROUPS.WEBSOCKET_HANDLER,
+                };
+            },
+            handleEvent,
+            rooms,
+        });
+
+        expect(handleEvent).toHaveBeenCalledWith(
+            { type: 'TaskAssigned' },
+            expect.objectContaining({ rooms }),
+        );
+    });
+
     test('entrypoint does not start the REST API', () => {
         const fs = require('node:fs');
         const source = fs.readFileSync(require.resolve('../../websocket.js'), 'utf8');

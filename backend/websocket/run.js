@@ -2,6 +2,7 @@ const { createRedisClient } = require('../redis/client');
 const { CONSUMER_GROUPS } = require('../events/channels');
 const { handleWebsocketEvent } = require('./handler');
 const { createWebsocketSubscriber } = require('./subscriber');
+const { createBoardRooms } = require('./rooms');
 
 async function startWebsocketHandler({
     createRedis = createRedisClient,
@@ -9,11 +10,12 @@ async function startWebsocketHandler({
     handleEvent = handleWebsocketEvent,
     logger = console,
     consumerGroup = process.env.WEBSOCKET_CONSUMER_GROUP || CONSUMER_GROUPS.WEBSOCKET_HANDLER,
+    rooms = createBoardRooms(),
 } = {}) {
     const redis = createRedis({ logger });
     const subscriber = createSubscriber({
         redis,
-        handleEvent,
+        handleEvent: (event, context) => handleEvent(event, { rooms, ...context }),
         logger,
         consumerGroup,
     });

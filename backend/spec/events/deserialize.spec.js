@@ -10,6 +10,7 @@ const {
     deserializeDomainEvent,
     parsePayload,
     resolveEventType,
+    extractEventMeta,
 } = require('../../events/deserialize');
 
 describe('domain event channels', () => {
@@ -70,6 +71,8 @@ describe('deserializeDomainEvent', () => {
             previousAssigneeId: 'user-3',
             projectId: 'proj-1',
             occurredAt: '2026-09-17T14:00:00.000Z',
+            socketId: null,
+            meta: null,
         });
     });
 
@@ -198,5 +201,39 @@ describe('deserializeDomainEvent', () => {
         expect(resolveEventType({ type: 'TaskAssigned' })).toBe('TaskAssigned');
         expect(() => parsePayload(undefined)).toThrow('Event payload is empty');
         expect(() => resolveEventType({}, null)).toThrow('Event type is required');
+    });
+
+    test('keeps X-Socket-ID from event metadata without requiring it', () => {
+        const event = deserializeDomainEvent({
+            type: 'TaskAssigned',
+            taskId: 'task-4',
+            correlationId: 'corr-4',
+            meta: { 'X-Socket-ID': ' sock-keep ' },
+        });
+
+        expect(event.socketId).toBe('sock-keep');
+        expect(event.meta).toEqual({ 'X-Socket-ID': ' sock-keep ' });
+    });
+
+    test('reads metadata when meta is absent and ignores invalid socket ids', () => {
+        const event = deserializeDomainEvent({
+            type: 'TaskAssigned',
+            taskId: 'task-5',
+            correlationId: 'corr-5',
+            metadata: { socketId: 99 },
+        });
+
+        expect(event.socketId).toBeNull();
+        expect(event.meta).toEqual({ socketId: 99 });
+    });
+});
+
+describe('extractEventMeta', () => {
+    test('copies meta, then metadata, otherwise null', () => {
+        expect(extractEventMeta({ meta: { a: 1 } })).toEqual({ a: 1 });
+        expect(extractEventMeta({ meta: { a: 1 }, metadata: { b: 2 } })).toEqual({ a: 1 });
+        expect(extractEventMeta({ metadata: { b: 2 } })).toEqual({ b: 2 });
+        expect(extractEventMeta({ meta: ['nope'], metadata: { c: 3 } })).toEqual({ c: 3 });
+        expect(extractEventMeta({})).toBeNull();
     });
 });
