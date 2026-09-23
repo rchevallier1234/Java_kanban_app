@@ -293,7 +293,7 @@ describe('Columns API Integration Tests (/api/projects/:projectId/columns & /api
                 .delete(`/api/columns/${targetCol.id}`)
                 .set('x-user-id', user1.id);
 
-            expect(res.status).toBe(400);
+            expect(res.status).toBe(409);
             expect(res.body.error).toMatch(/non-empty/i);
 
             // Verify column still exists

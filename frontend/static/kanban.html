@@ -147,19 +147,118 @@
         }
 
         .kanban-board-row {
+            display: flex;
             flex: 1;
-            min-height: 0;
+            flex-wrap: nowrap;
             align-items: stretch;
+            min-height: 0;
+            overflow-x: auto;
+            padding-bottom: 8px;
+        }
+
+        .kanban-col-wrapper {
+            flex: 0 0 280px;
+            width: 280px;
+            display: flex;
+            border-radius: 16px;
+            transition: outline 0.1s ease;
+        }
+
+        .kanban-col-drag-over {
+            outline: 2px dashed rgba(47, 111, 94, 0.5);
+            outline-offset: 2px;
         }
 
         .kanban-col {
             display: flex;
             flex-direction: column;
+            flex: 1;
             height: 100%;
             min-height: 0;
             padding: 16px;
             background: var(--board-todo);
             border: 1px solid rgba(var(--board-border-rgb), 0.7);
+            border-radius: 16px;
+        }
+
+        .kanban-col-dragging {
+            opacity: 0.5;
+        }
+
+        .kanban-col-drag-handle {
+            cursor: grab;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+
+        .kanban-col-grip {
+            margin-right: 8px;
+            font-size: 0.7rem;
+            opacity: 0.35;
+        }
+
+        .kanban-col-title-actions {
+            display: flex;
+            align-items: center;
+            flex-shrink: 0;
+        }
+
+        .kanban-col-action-btn {
+            width: 22px;
+            height: 22px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            padding: 0 !important;
+            border: none !important;
+            background: transparent !important;
+            color: rgba(18, 48, 75, 0.5) !important;
+            box-shadow: none !important;
+        }
+
+        .kanban-col-action-btn:hover {
+            color: var(--board-ink) !important;
+        }
+
+        .kanban-col-action-btn.kanban-col-delete:hover {
+            color: #c34b3e !important;
+        }
+
+        .kanban-col-rename-input {
+            font-size: 0.92rem !important;
+            font-weight: 600 !important;
+        }
+
+        .kanban-add-column-wrapper {
+            flex: 0 0 240px;
+            width: 240px;
+        }
+
+        .kanban-add-column-trigger {
+            width: 100%;
+            height: 46px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            border: 2px dashed rgba(18, 48, 75, 0.18);
+            border-radius: 16px;
+            background: transparent;
+            color: rgba(18, 48, 75, 0.6);
+            font-size: 0.85rem;
+            font-weight: 600;
+        }
+
+        .kanban-add-column-trigger:hover {
+            border-color: rgba(47, 111, 94, 0.45);
+            color: var(--brand-green);
+            background: rgba(47, 111, 94, 0.05);
+        }
+
+        .kanban-add-column-form {
+            padding: 12px;
+            background: rgba(255, 255, 255, 0.7);
+            border: 1px solid rgba(216, 208, 195, 0.7);
             border-radius: 16px;
         }
 
@@ -794,19 +893,6 @@
             max-height: calc(100% - 0px);
         }
 
-        .projects-main .kanban-board-row {
-            flex-wrap: nowrap;
-        }
-
-        .projects-main .kanban-board-row > .col-md-4 {
-            display: flex;
-            min-height: 0;
-        }
-
-        .projects-main .kanban-board-row > .col-md-4 > .kanban-col {
-            flex: 1;
-        }
-
         @media (max-width: 1100px) {
             .projects-shell {
                 flex-direction: column;
@@ -826,10 +912,6 @@
             .projects-main > .projects-board-card {
                 height: auto;
             }
-
-            .projects-main .kanban-board-row {
-                flex-wrap: wrap;
-            }
         }
 
         @media (max-width: 860px) {
@@ -841,7 +923,6 @@
                 width: 100%;
             }
         }
-    }
     </style>
 </head>
 

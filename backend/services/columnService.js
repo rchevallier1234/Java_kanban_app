@@ -169,6 +169,20 @@ async function deleteColumn(userId, columnId, { moveToColumnId = null, cascade =
         error.code = 'COLUMN_NOT_FOUND';
         throw error;
     }
+    
+    const siblingColumns =
+        await repo.getColumnsByProject(
+            project.id,
+        );
+
+    if (siblingColumns.length <= 1) {
+        const error = new Error(
+            'Project must keep at least one column',
+        );
+
+        error.code = 'LAST_COLUMN';
+        throw error;
+    }
 
     const tasksInColumn = await repo.getTasksByColumn(columnId);
 

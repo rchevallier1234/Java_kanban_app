@@ -14,7 +14,7 @@ describe('columnService unit tests', () => {
         mockRepo = {
             getProject: jest.fn(),
             getColumn: jest.fn(),
-            getColumnsByProject: jest.fn(),
+            getColumnsByProject: jest.fn().mockResolvedValue([{id: 'c1',project_id: projectId,order_index: 0,},{id: 'c2',project_id: projectId,order_index: 1,},]),
             createColumn: jest.fn(),
             updateColumn: jest.fn(),
             reorderColumns: jest.fn(),

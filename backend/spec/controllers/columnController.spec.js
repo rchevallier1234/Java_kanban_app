@@ -147,16 +147,44 @@ describe('columnController unit tests', () => {
             expect(res.send).toHaveBeenCalled();
         });
 
-        test('returns 400 on COLUMN_NOT_EMPTY', async () => {
+        test('returns 400 when deleting the last column', async () => {
             req.params.id = 'col-1';
-            const error = new Error('Cannot delete non-empty column');
-            error.code = 'COLUMN_NOT_EMPTY';
-            columnService.deleteColumn.mockRejectedValue(error);
+
+            const error = new Error(
+                'Project must keep at least one column',
+            );
+            error.code = 'LAST_COLUMN';
+
+            columnService.deleteColumn.mockRejectedValue(
+                error,
+            );
 
             await columnController.remove(req, res);
 
             expect(res.status).toHaveBeenCalledWith(400);
-            expect(res.json).toHaveBeenCalledWith({ error: error.message });
+            expect(res.json).toHaveBeenCalledWith({
+                error: error.message,
+            });
+        });
+
+        test('returns 409 on COLUMN_NOT_EMPTY', async () => {
+            req.params.id = 'col-1';
+
+            const error = new Error(
+                'Cannot delete non-empty column',
+            );
+            error.code = 'COLUMN_NOT_EMPTY';
+
+            columnService.deleteColumn.mockRejectedValue(
+                error,
+            );
+
+            await columnController.remove(req, res);
+
+            expect(res.status).toHaveBeenCalledWith(409);
+            expect(res.json).toHaveBeenCalledWith({
+                error: error.message,
+            });
         });
 
         test('returns 404 on COLUMN_NOT_FOUND', async () => {

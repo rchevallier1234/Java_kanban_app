@@ -176,6 +176,43 @@ class KanbanRepository {
         return (result && (result.affectedRows > 0 || result.changes > 0)) || false;
     }
 
+    async updateColumn(id, { name }) {
+        if (!id) {
+            throw new Error('Column id is required');
+        }
+        if (!name) {
+            throw new Error('Column name is required');
+        }
+
+        const [result] = await this._execute(
+            'UPDATE columns SET name = ? WHERE id = ?',
+            [name, id],
+        );
+        const affected = result && (result.affectedRows > 0 || result.changes > 0);
+        if (!affected) {
+            return null;
+        }
+
+        return this.getColumn(id);
+    }
+
+    async updateColumnOrder(id, orderIndex) {
+        if (!id) {
+            throw new Error('Column id is required');
+        }
+
+        const [result] = await this._execute(
+            'UPDATE columns SET order_index = ? WHERE id = ?',
+            [orderIndex, id],
+        );
+        const affected = result && (result.affectedRows > 0 || result.changes > 0);
+        if (!affected) {
+            return null;
+        }
+
+        return this.getColumn(id);
+    }
+
     async createDefaultColumns(projectId) {
         const columns = [];
         for (let i = 0; i < DEFAULT_COLUMNS.length; i++) {
