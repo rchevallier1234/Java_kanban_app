@@ -112,12 +112,17 @@ async function init() {
 
     await pool.execute(`
         CREATE TABLE IF NOT EXISTS users (
-            id VARCHAR(36) PRIMARY KEY,
+            id VARCHAR(36) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci PRIMARY KEY,
             email VARCHAR(255) NOT NULL UNIQUE,
             password_hash VARCHAR(255) NOT NULL,
             created_at TIMESTAMP NOT NULL
                 DEFAULT CURRENT_TIMESTAMP
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+    `);
+
+    await pool.execute(`
+        ALTER TABLE users
+        CONVERT TO CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci
     `);
 
     const { Migrator } = require('../database/migrator');
@@ -287,9 +292,79 @@ async function authenticateUser(email, password) {
     };
 }
 
+async function getUserById(id) {
+    ensureInitialized();
+
+    const [rows] = await pool.execute(
+        `SELECT
+            id,
+            display_name AS displayName,
+            email,
+            password_hash AS passwordHash,
+            created_at AS createdAt,
+            updated_at AS updatedAt
+        FROM users
+        WHERE id = ?`,
+        [id],
+    );
+
+    return rows[0];
+}
+
+async function updateUserProfile(
+    id,
+    displayName,
+    email,
+) {
+    ensureInitialized();
+
+    await pool.execute(
+        `UPDATE users
+        SET display_name = ?, email = ?
+        WHERE id = ?`,
+        [
+            displayName || null,
+            email,
+            id,
+        ],
+    );
+
+    return getUserById(id);
+}
+
+async function updateUserPassword(
+    id,
+    passwordHash,
+) {
+    ensureInitialized();
+
+    await pool.execute(
+        `UPDATE users
+        SET password_hash = ?
+        WHERE id = ?`,
+        [
+            passwordHash,
+            id,
+        ],
+    );
+}
+
+async function deleteUser(id) {
+    ensureInitialized();
+
+    const [result] = await pool.execute(
+        `DELETE FROM users
+        WHERE id = ?`,
+        [id],
+    );
+
+    return result.affectedRows === 1;
+}
+
 module.exports = {
     init,
     teardown,
+    getPool,
     getItems,
     getItem,
     storeItem,
@@ -298,5 +373,8 @@ module.exports = {
     createUser,
     getUserByEmail,
     authenticateUser,
-    getPool,
+    getUserById,
+    updateUserProfile,
+    updateUserPassword,
+    deleteUser,
 };

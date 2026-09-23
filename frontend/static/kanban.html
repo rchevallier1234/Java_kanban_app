@@ -121,6 +121,14 @@
             border-radius: 9999px;
             font-size: 0.85rem;
             font-weight: 500;
+            cursor: pointer;
+            transition: background 0.15s ease;
+        }
+
+        .user-badge:hover,
+        .user-badge:focus {
+            background: #d9e6ea;
+            outline: none;
         }
 
         .card {
@@ -215,6 +223,63 @@
             border: 1px solid rgba(var(--board-border-rgb), 0.95) !important;
             border-radius: 12px;
             box-shadow: 0 1px 1px rgba(var(--shadow-rgb), 0.06) !important;
+        }
+
+        .kanban-task-card-overdue {
+            border: 2px solid #c0392b !important;
+            background: #fff7f5;
+        }
+
+        .task-card-metadata {
+            display: flex;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 6px;
+        }
+
+        .task-priority-badge,
+        .task-due-date-badge {
+            display: inline-flex;
+            align-items: center;
+            min-height: 22px;
+            padding: 3px 8px;
+            border-radius: 9999px;
+            font-size: 0.7rem;
+            font-weight: 700;
+        }
+
+        .task-priority-low { color: #216e39; background: #dcf5e3; }
+        .task-priority-medium { color: #856404; background: #fff3cd; }
+        .task-priority-urgent { color: #9d2f25; background: #fbded9; }
+        .task-due-date-badge { color: #35566b; background: #e6eef0; }
+        .task-due-date-overdue { color: #9d2f25; background: #fbded9; }
+        .task-assignee-avatar {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            width: 25px;
+            height: 25px;
+            border-radius: 50%;
+            color: #fff;
+            background: var(--brand-green);
+            font-size: 0.65rem;
+            font-weight: 700;
+        }
+
+        .kanban-board-controls {
+            display: grid;
+            grid-template-columns: minmax(140px, 1fr) minmax(160px, 1fr) auto;
+            align-items: end;
+            gap: 14px;
+            background: rgba(246, 243, 236, 0.8);
+            border: 1px solid var(--board-border);
+            border-radius: 12px;
+        }
+
+        .task-form-metadata-row {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 12px;
         }
 
         .kanban-task-title {
@@ -487,19 +552,93 @@
         .project-popup-backdrop {
             position: fixed;
             inset: 0;
+            z-index: 1050;
             display: flex;
             align-items: center;
             justify-content: center;
             padding: 24px;
-            background: rgba(18, 48, 75, 0.22);
-            backdrop-filter: blur(4px);
-            z-index: 60;
+            overflow-y: auto;
+            background: rgba(15, 23, 42, 0.55);
         }
 
-        .project-popup-card {
-            width: min(420px, calc(100vw - 48px));
-            border-radius: 18px;
-            box-shadow: 0 22px 60px rgba(var(--shadow-rgb), 0.2);
+        .project-popup-card.profile-popup-card {
+            width: min(1000px, calc(100vw - 48px));
+            max-width: 1000px;
+            max-height: calc(100vh - 48px);
+            margin: auto;
+            overflow-y: auto;
+            border-radius: 12px;
+        }
+
+        .profile-popup-header {
+            margin-bottom: 24px;
+        }
+
+        .profile-popup-grid {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 32px;
+        }
+
+        .profile-popup-footer {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 32px;
+            margin-top: 24px;
+            padding-top: 24px;
+            border-top: 1px solid #dee2e6;
+        }
+
+        .profile-popup-section {
+            min-width: 0;
+        }
+
+        .profile-popup-danger {
+            padding-left: 32px;
+            border-left: 1px solid #dee2e6;
+        }
+
+        [data-theme="dark"] .project-popup-card.profile-popup-card,
+        body.dark-mode .project-popup-card.profile-popup-card {
+            width: min(1000px, calc(100vw - 48px));
+            max-width: 1000px;
+            max-height: calc(100vh - 48px);
+        }
+
+        [data-theme="dark"] .profile-popup-footer,
+        body.dark-mode .profile-popup-footer {
+            border-top-color: #374151;
+        }
+
+        [data-theme="dark"] .profile-popup-danger,
+        body.dark-mode .profile-popup-danger {
+            border-left-color: #374151;
+        }
+
+        @media (max-width: 768px) {
+            .project-popup-backdrop {
+                align-items: flex-start;
+                padding: 12px;
+            }
+
+            .project-popup-card.profile-popup-card {
+                width: 100%;
+                max-width: none;
+                max-height: calc(100vh - 24px);
+            }
+
+            .profile-popup-grid,
+            .profile-popup-footer {
+                grid-template-columns: 1fr;
+                gap: 24px;
+            }
+
+            .profile-popup-danger {
+                padding-top: 24px;
+                padding-left: 0;
+                border-top: 1px solid #dee2e6;
+                border-left: 0;
+            }
         }
 
         .project-popup-actions {
@@ -663,6 +802,7 @@
                 width: 100%;
             }
         }
+    }
     </style>
 </head>
 
@@ -676,6 +816,7 @@
     <script src="js/config.js"></script>
     <script type="text/babel" src="js/common.js"></script>
     <script type="text/babel" src="js/auth-card.js"></script>
+    <script type="text/babel" src="js/profile-card.js"></script>
     <script type="text/babel" src="js/projects-board.js"></script>
     <script
         type="text/babel"
