@@ -17,30 +17,23 @@ function App() {
 
     var displayNameState = useState('');
     var userDisplayName = displayNameState[0];
-    var setUserDisplayName =
-        displayNameState[1];
+    var setUserDisplayName = displayNameState[1];
 
     var currentUserState = useState({});
     var currentUser = currentUserState[0];
-    var setCurrentUser =
-        currentUserState[1];
+    var setCurrentUser = currentUserState[1];
 
     var sessionLoadingState = useState(true);
-    var sessionLoading =
-        sessionLoadingState[0];
-    var setSessionLoading =
-        sessionLoadingState[1];
+    var sessionLoading = sessionLoadingState[0];
+    var setSessionLoading = sessionLoadingState[1];
 
     var profileModalState = useState(false);
-    var showProfileModal =
-        profileModalState[0];
-    var setShowProfileModal =
-        profileModalState[1];
+    var showProfileModal = profileModalState[0];
+    var setShowProfileModal = profileModalState[1];
 
     useEffect(function () {
         fetch(
-            window.APP_CONFIG.API_BASE_URL +
-                '/profile',
+            window.APP_CONFIG.API_BASE_URL + '/profile',
             {
                 method: 'GET',
                 credentials: 'include',
@@ -63,11 +56,10 @@ function App() {
                 if (!result.response.ok) {
                     var error = new Error(
                         result.data.error ||
-                        'Authentication required',
+                            'Authentication required',
                     );
 
-                    error.status =
-                        result.response.status;
+                    error.status = result.response.status;
 
                     throw error;
                 }
@@ -78,8 +70,8 @@ function App() {
 
                 setUserId(
                     user.id ||
-                    user.userId ||
-                    '',
+                        user.userId ||
+                        '',
                 );
 
                 setUserEmail(
@@ -116,11 +108,20 @@ function App() {
             });
     }, []);
 
+    useEffect(function () {
+        if (
+            !sessionLoading &&
+            typeof initThemeToggle === 'function'
+        ) {
+            initThemeToggle('theme-toggle');
+        }
+    }, [sessionLoading]);
+
     function handleUserAuthenticated(user) {
         setUserId(
             user.id ||
-            user.userId ||
-            '',
+                user.userId ||
+                '',
         );
 
         setUserEmail(
@@ -137,13 +138,13 @@ function App() {
     function handleProfileUpdated(user) {
         setUserId(
             user.id ||
-            user.userId ||
-            userId,
+                user.userId ||
+                userId,
         );
 
         setUserEmail(
             user.email ||
-            userEmail,
+                userEmail,
         );
 
         setUserDisplayName(
@@ -167,7 +168,6 @@ function App() {
             event.key === ' '
         ) {
             event.preventDefault();
-
             setShowProfileModal(true);
         }
     }
@@ -215,7 +215,14 @@ function App() {
                     </h4>
                 </div>
 
-                <div>
+                <div className="d-flex align-items-center">
+                    <button
+                        id="theme-toggle"
+                        type="button"
+                        className="theme-toggle mr-3"
+                        aria-label="Changer de thème"
+                    ></button>
+
                     {userId ? (
                         <div className="d-flex align-items-center">
                             <span
@@ -224,9 +231,7 @@ function App() {
                                 tabIndex={0}
                                 title="Modifier mon profil"
                                 onClick={function () {
-                                    setShowProfileModal(
-                                        true,
-                                    );
+                                    setShowProfileModal(true);
                                 }}
                                 onKeyDown={
                                     handleProfileKeyDown
@@ -236,10 +241,7 @@ function App() {
 
                                 {userDisplayName ||
                                     userEmail ||
-                                    userId.slice(
-                                        0,
-                                        8,
-                                    )}
+                                    userId.slice(0, 8)}
                             </span>
 
                             <Button
@@ -285,9 +287,7 @@ function App() {
                         userDisplayName
                     }
                     onClose={function () {
-                        setShowProfileModal(
-                            false,
-                        );
+                        setShowProfileModal(false);
                     }}
                     onUpdated={
                         handleProfileUpdated
