@@ -2,16 +2,19 @@ const taskController = require('../../controllers/taskController');
 const taskService = require('../../services/taskService');
 
 jest.mock('../../services/taskService');
+jest.mock('../../logger', () => ({
+    info: jest.fn(),
+    warn: jest.fn(),
+    error: jest.fn(),
+    getTraceContext: jest.fn(() => ({ trace_id: null, span_id: null })),
+}));
 
 describe('taskController unit tests', () => {
     let req;
     let res;
-    let originalConsoleError;
 
     beforeEach(() => {
         jest.clearAllMocks();
-        originalConsoleError = console.error;
-        console.error = jest.fn();
         req = {
             user: { id: 'user-123' },
             body: {},
@@ -22,10 +25,6 @@ describe('taskController unit tests', () => {
             json: jest.fn().mockReturnThis(),
             send: jest.fn().mockReturnThis(),
         };
-    });
-
-    afterEach(() => {
-        console.error = originalConsoleError;
     });
 
     describe('POST /api/projects/:projectId/tasks (create)', () => {

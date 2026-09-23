@@ -1,4 +1,5 @@
 const columnService = require('../services/columnService');
+const logger = require('../logger');
 
 async function create(req, res) {
     try {
@@ -9,6 +10,11 @@ async function create(req, res) {
         const column = await columnService.createColumn(userId, projectId, {
             name,
             order_index,
+        });
+        logger.info('column created', {
+            columnId: column.id,
+            projectId,
+            userId,
         });
 
         return res.status(201).json(column);
@@ -29,7 +35,7 @@ async function create(req, res) {
             });
         }
 
-        console.error('Failed to create column:', error);
+        logger.error('Failed to create column', { error });
         return res.status(500).json({
             error: 'Failed to create column',
         });
@@ -58,6 +64,10 @@ async function rename(req, res) {
 
         const { name } = payload;
         const column = await columnService.updateColumn(userId, id, { name });
+        logger.info('column renamed', {
+            columnId: id,
+            userId,
+        });
 
         return res.status(200).json(column);
     } catch (error) {
@@ -76,7 +86,7 @@ async function rename(req, res) {
             });
         }
 
-        console.error('Failed to rename column:', error);
+        logger.error('Failed to rename column', { error });
         return res.status(500).json({
             error: 'Failed to rename column',
         });
@@ -101,6 +111,11 @@ async function reorder(req, res) {
         }
 
         const columns = await columnService.reorderColumns(userId, projectId, columnsList);
+        logger.info('columns reordered', {
+            projectId,
+            userId,
+            count: columns.length,
+        });
         return res.status(200).json(columns);
     } catch (error) {
         if (
@@ -122,7 +137,7 @@ async function reorder(req, res) {
             });
         }
 
-        console.error('Failed to reorder columns:', error);
+        logger.error('Failed to reorder columns', { error });
         return res.status(500).json({
             error: 'Failed to reorder columns',
         });
@@ -139,6 +154,10 @@ async function remove(req, res) {
         await columnService.deleteColumn(userId, id, {
             moveToColumnId,
             cascade,
+        });
+        logger.info('column deleted', {
+            columnId: id,
+            userId,
         });
 
         return res.status(204).send();
@@ -161,7 +180,7 @@ async function remove(req, res) {
             });
         }
 
-        console.error('Failed to delete column:', error);
+        logger.error('Failed to delete column', { error });
         return res.status(500).json({
             error: 'Failed to delete column',
         });
