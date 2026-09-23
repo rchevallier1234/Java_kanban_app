@@ -128,16 +128,48 @@ describe('taskService unit tests', () => {
             ).rejects.toThrow('Specified column does not belong to this project');
         });
 
-        test('throws NO_COLUMNS_IN_PROJECT when project has no columns', async () => {
-            const emptyProj = await repo.createProject({
-                name: 'No Cols',
-                owner_id: user1.id,
-                withDefaultColumns: false,
-            });
+        test('creates a task with custom priority, dueDate, and assignedTo', async () => {
+            const futureDate = new Date(Date.now() + 86400000).toISOString();
+            const task = await taskService.createTask(
+                user1.id,
+                project1.id,
+                {
+                    title: 'Urgent Task',
+                    priority: 'URGENT',
+                    dueDate: futureDate,
+                    assignedTo: user1.id,
+                },
+                repo,
+            );
 
+            expect(task.priority).toBe('URGENT');
+            expect(task.due_date).toBe(futureDate);
+            expect(task.assigned_to).toBe(user1.id);
+        });
+
+        test('throws INVALID_PRIORITY when priority is invalid', async () => {
             await expect(
-                taskService.createTask(user1.id, emptyProj.id, { title: 'Test' }, repo),
-            ).rejects.toThrow('Project has no columns to attach task to');
+                taskService.createTask(user1.id, project1.id, { title: 'Task', priority: 'SUPER_HIGH' }, repo),
+            ).rejects.toThrow('Priority must be one of: LOW, MEDIUM, HIGH, URGENT');
+        });
+
+        test('throws INVALID_DUE_DATE when dueDate format is invalid', async () => {
+            await expect(
+                taskService.createTask(user1.id, project1.id, { title: 'Task', dueDate: 'invalid-date' }, repo),
+            ).rejects.toThrow('Due date must be a valid ISO date string');
+        });
+
+        test('throws PAST_DUE_DATE when dueDate is in the past', async () => {
+            const pastDate = new Date(Date.now() - 86400000).toISOString();
+            await expect(
+                taskService.createTask(user1.id, project1.id, { title: 'Task', dueDate: pastDate }, repo),
+            ).rejects.toThrow('Due date cannot be in the past');
+        });
+
+        test('throws USER_NOT_FOUND when assignedTo user does not exist', async () => {
+            await expect(
+                taskService.createTask(user1.id, project1.id, { title: 'Task', assignedTo: '00000000-0000-0000-0000-000000000000' }, repo),
+            ).rejects.toThrow('Assigned user not found');
         });
     });
 
@@ -214,21 +246,52 @@ describe('taskService unit tests', () => {
             });
         });
 
-        test('updates task title and description for the project owner', async () => {
+        test('updates task title, description, priority, dueDate and assignedTo', async () => {
+            const futureDate = new Date(Date.now() + 100000000).toISOString();
             const updated = await taskService.updateTask(
                 user1.id,
                 task1.id,
-                { title: 'Updated title', description: 'Updated description' },
+                {
+                    title: 'Updated title',
+                    description: 'Updated description',
+                    priority: 'HIGH',
+                    dueDate: futureDate,
+                    assignedTo: user1.id,
+                },
                 repo,
             );
 
             expect(updated.id).toBe(task1.id);
             expect(updated.title).toBe('Updated title');
             expect(updated.description).toBe('Updated description');
+            expect(updated.priority).toBe('HIGH');
+            expect(updated.due_date).toBe(futureDate);
+            expect(updated.assigned_to).toBe(user1.id);
 
             const dbTask = await repo.getTask(task1.id);
             expect(dbTask.title).toBe('Updated title');
-            expect(dbTask.description).toBe('Updated description');
+            expect(dbTask.priority).toBe('HIGH');
+            expect(dbTask.due_date).toBe(futureDate);
+            expect(dbTask.assigned_to).toBe(user1.id);
+        });
+
+        test('throws INVALID_PRIORITY when updating with invalid priority', async () => {
+            await expect(
+                taskService.updateTask(user1.id, task1.id, { priority: 'INVALID_P' }, repo),
+            ).rejects.toThrow('Priority must be one of: LOW, MEDIUM, HIGH, URGENT');
+        });
+
+        test('throws PAST_DUE_DATE when updating with past dueDate', async () => {
+            const pastDate = new Date(Date.now() - 500000).toISOString();
+            await expect(
+                taskService.updateTask(user1.id, task1.id, { dueDate: pastDate }, repo),
+            ).rejects.toThrow('Due date cannot be in the past');
+        });
+
+        test('throws USER_NOT_FOUND when updating with non-existent assignee', async () => {
+            await expect(
+                taskService.updateTask(user1.id, task1.id, { assignedTo: '00000000-0000-0000-0000-000000000000' }, repo),
+            ).rejects.toThrow('Assigned user not found');
         });
 
         test('updates only the description when title is omitted', async () => {

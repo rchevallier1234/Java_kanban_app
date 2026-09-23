@@ -8,6 +8,8 @@
     >
     <title>Atelier — Créer votre compte</title>
 
+    <script src="/js/theme.js"></script>
+
     <link
         rel="preconnect"
         href="https://fonts.googleapis.com"
@@ -26,12 +28,26 @@
         :root {
             --ink: #1c2b3a;
             --paper: #f6f5f1;
+            --surface: #ffffff;
             --sapin: #2f6f5e;
             --sapin-dark: #24594b;
+            --sapin-text: #2f6f5e;
             --white: #ffffff;
             --sable: #ddd9cf;
             --gray: #6b7785;
             --brique: #b23a2e;
+        }
+
+        :root[data-theme="dark"] {
+            --ink: #e9e6df;
+            --paper: #12181f;
+            --surface: #1b222a;
+            --sapin: #357d66;
+            --sapin-dark: #2c6a55;
+            --sapin-text: #57c39d;
+            --sable: #31404d;
+            --gray: #a9b2bb;
+            --brique: #e2685c;
         }
 
         * {
@@ -48,6 +64,21 @@
             background: var(--paper);
             font-family: "Public Sans", sans-serif;
             -webkit-font-smoothing: antialiased;
+            transition: background 0.15s ease, color 0.15s ease;
+        }
+
+        .theme-toggle {
+            position: fixed;
+            top: 20px;
+            right: 20px;
+            padding: 8px 14px;
+            color: var(--ink);
+            background: transparent;
+            border: 1px solid var(--sable);
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 13px;
+            font-weight: 600;
         }
 
         h1,
@@ -58,7 +89,7 @@
         }
 
         a {
-            color: var(--sapin);
+            color: var(--sapin-text);
             font-weight: 600;
             text-decoration: none;
         }
@@ -72,7 +103,7 @@
             max-width: 440px;
             margin: 32px;
             padding: 48px 48px 40px;
-            background: var(--white);
+            background: var(--surface);
             border: 1px solid var(--sable);
             border-radius: 12px;
         }
@@ -120,7 +151,7 @@
             width: 100%;
             padding: 12px 14px;
             color: var(--ink);
-            background: var(--white);
+            background: var(--surface);
             border: 1px solid var(--sable);
             border-radius: 6px;
             font-family: "Public Sans", sans-serif;
@@ -221,13 +252,19 @@
 
         .banner.success {
             display: block;
-            color: var(--sapin-dark);
+            color: var(--sapin-text);
             background: rgba(47, 111, 94, 0.08);
         }
     </style>
 </head>
 
 <body>
+    <button
+        id="theme-toggle"
+        type="button"
+        class="theme-toggle"
+    ></button>
+
     <div class="card">
         <a class="logo" href="/index.html">
             Atelier
@@ -334,6 +371,10 @@
     </div>
 
     <script src="/js/config.js"></script>
+
+    <script>
+        initThemeToggle('theme-toggle');
+    </script>
 
     <script>
         const API_BASE =

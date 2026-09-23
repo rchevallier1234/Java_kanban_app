@@ -14,7 +14,9 @@ const updateItem = require('./routes/updateItem');
 const deleteItem = require('./routes/deleteItem');
 const projectRoutes = require('./routes/projectRoute');
 const taskRoutes = require('./routes/taskRoute');
+const profileRoutes = require('./routes/ProfileRoute');
 const columnRoutes = require('./routes/columnRoute');
+const logger = require('./logger');
 
 const app = express();
 
@@ -43,6 +45,29 @@ app.use(cors(corsOptions));
 app.use(express.json());
 app.use(cookieParser());
 
+if (process.env.NODE_ENV !== 'test') {
+    app.use((req, res, next) => {
+        const traceContext = logger.getTraceContext();
+
+        logger.info('incoming request', {
+            method: req.method,
+            path: req.originalUrl,
+            ...traceContext,
+        });
+
+        res.on('finish', () => {
+            logger.info('request completed', {
+                method: req.method,
+                path: req.originalUrl,
+                status: res.statusCode,
+                ...traceContext,
+            });
+        });
+
+        next();
+    });
+}
+
 const openApiPath = path.join(
     __dirname,
     'docs',
@@ -54,7 +79,9 @@ const openApiDocument = YAML.parse(
 );
 
 app.get('/api-docs.json', (req, res) => {
-    return res.status(200).json(openApiDocument);
+    return res
+        .status(200)
+        .json(openApiDocument);
 });
 
 app.use(
@@ -62,12 +89,16 @@ app.use(
     swaggerUi.serve,
     swaggerUi.setup(openApiDocument, {
         customSiteTitle: 'Todo Kanban API',
-        customCss: '.swagger-ui .topbar { display: none }',
+        customCss:
+            '.swagger-ui .topbar { display: none }',
     }),
 );
 
 app.use('/auth', authRoutes);
 app.use('/api/auth', authRoutes);
+
+app.use('/profile', profileRoutes);
+app.use('/api/profile', profileRoutes);
 
 app.use('/projects', projectRoutes);
 app.use('/api/projects', projectRoutes);
@@ -78,10 +109,28 @@ app.use('/api/tasks', taskRoutes);
 app.use('/columns', columnRoutes);
 app.use('/api/columns', columnRoutes);
 
-app.get('/items', requireAuth, getItems);
-app.post('/items', requireAuth, addItem);
-app.put('/items/:id', requireAuth, updateItem);
-app.delete('/items/:id', requireAuth, deleteItem);
+app.get(
+    '/items',
+    requireAuth,
+    getItems,
+);
 
+app.post(
+    '/items',
+    requireAuth,
+    addItem,
+);
+
+app.put(
+    '/items/:id',
+    requireAuth,
+    updateItem,
+);
+
+app.delete(
+    '/items/:id',
+    requireAuth,
+    deleteItem,
+);
 
 module.exports = app;

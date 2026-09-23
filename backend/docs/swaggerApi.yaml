@@ -2,8 +2,8 @@ openapi: 3.0.3
 
 info:
   title: Todo Kanban API
-  version: 1.0.0
-  description: API for user authentication and task management
+  version: 1.1.0
+  description: API for authentication, user profiles, projects, Kanban tasks and legacy Todo items
 
 servers:
   - url: http://localhost:3000
@@ -11,9 +11,22 @@ servers:
 
 tags:
   - name: Authentication
-    description: User authentication
-  - name: Tasks
-    description: Task management
+    description: User registration, login and authentication
+
+  - name: Profile
+    description: User profile and personal data management
+
+  - name: Projects
+    description: Kanban project management
+
+  - name: Kanban Tasks
+    description: Kanban task management
+
+  - name: Legacy Items
+    description: Legacy Todo item management
+
+  - name: Columns
+    description: Board columns management
 
 paths:
   /auth/register:
@@ -33,29 +46,17 @@ paths:
               password: SecurePassword123!
       responses:
         "201":
-          description: User created
+          description: User account created
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/UserResponse"
         "400":
-          description: Invalid registration data
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
+          $ref: "#/components/responses/BadRequest"
         "409":
-          description: Email already registered
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
+          $ref: "#/components/responses/Conflict"
         "500":
-          description: Internal server error
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
+          $ref: "#/components/responses/InternalServerError"
 
   /auth/login:
     post:
@@ -77,26 +78,26 @@ paths:
           description: Login successful
           headers:
             Set-Cookie:
-              description: JWT authentication cookie
+              description: JWT authentication cookie valid for 24 hours
               schema:
                 type: string
-                example: access_token=jwt; HttpOnly; Path=/; SameSite=Lax
+                example: access_token=jwt; Max-Age=86400; HttpOnly; Path=/; SameSite=Lax
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/UserResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
         "401":
           description: Invalid email or password
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
+              example:
+                error: Invalid email or password
         "500":
-          description: Internal server error
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
+          $ref: "#/components/responses/InternalServerError"
 
   /auth/logout:
     post:
@@ -104,6 +105,8 @@ paths:
         - Authentication
       summary: Log out
       operationId: logoutUser
+      security:
+        - cookieAuth: []
       responses:
         "204":
           description: Logout successful
@@ -112,7 +115,7 @@ paths:
     get:
       tags:
         - Authentication
-      summary: Get authenticated user identity
+      summary: Get the authenticated user identity
       operationId: getAuthenticatedUser
       security:
         - cookieAuth: []
@@ -123,62 +126,455 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/AuthenticatedUser"
+              example:
+                userId: 20ad6810-9bb0-4fe4-9375-831081867cbb
         "401":
-          description: Authentication required
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
+          $ref: "#/components/responses/Unauthorized"
 
-  /items:
+  /profile:
     get:
       tags:
-        - Tasks
-      summary: Get all tasks
-      operationId: getItems
+        - Profile
+      summary: Get the authenticated user's profile
+      operationId: getProfile
+      security:
+        - cookieAuth: []
       responses:
         "200":
-          description: Task list
+          description: User profile
           content:
             application/json:
               schema:
-                type: array
-                items:
-                  $ref: "#/components/schemas/Task"
+                $ref: "#/components/schemas/UserResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
         "500":
-          description: Internal server error
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
+          $ref: "#/components/responses/InternalServerError"
 
-    post:
+    patch:
       tags:
-        - Tasks
-      summary: Create a task
-      operationId: createItem
+        - Profile
+      summary: Update the authenticated user's profile
+      operationId: updateProfile
+      security:
+        - cookieAuth: []
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              $ref: "#/components/schemas/TaskInput"
+              $ref: "#/components/schemas/ProfileUpdateRequest"
             example:
-              name: Create Swagger documentation
-              completed: false
+              displayName: Marie Dupont
+              email: marie.dupont@example.com
+      responses:
+        "200":
+          description: Profile updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UserResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: Email address already used
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                error: This email address is already used
+        "500":
+          $ref: "#/components/responses/InternalServerError"
+
+    delete:
+      tags:
+        - Profile
+      summary: Delete the authenticated user's account
+      description: Permanently deletes the account and clears authentication cookies
+      operationId: deleteAccount
+      security:
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DeleteAccountRequest"
+            example:
+              password: SecurePassword123!
+      responses:
+        "204":
+          description: Account deleted
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
+
+  /profile/password:
+    patch:
+      tags:
+        - Profile
+      summary: Change the authenticated user's password
+      operationId: changePassword
+      security:
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PasswordUpdateRequest"
+            example:
+              currentPassword: SecurePassword123!
+              newPassword: NewSecurePassword456!
+      responses:
+        "204":
+          description: Password updated
+        "400":
+          description: Invalid current or new password
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
+
+  /profile/export:
+    get:
+      tags:
+        - Profile
+      summary: Export the authenticated user's personal data
+      operationId: exportPersonalData
+      security:
+        - cookieAuth: []
+      responses:
+        "200":
+          description: Personal data export
+          headers:
+            Content-Disposition:
+              description: Downloaded JSON filename
+              schema:
+                type: string
+                example: attachment; filename="personal-data.json"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PersonalDataExport"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
+
+  /projects:
+    get:
+      tags:
+        - Projects
+      summary: Get the authenticated user's projects
+      operationId: getProjects
+      security:
+        - cookieAuth: []
+      responses:
+        "200":
+          description: Project list
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ProjectSummary"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
+
+    post:
+      tags:
+        - Projects
+      summary: Create a project
+      operationId: createProject
+      security:
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ProjectCreateRequest"
+            example:
+              name: Website redesign
+              description: Kanban board for the website redesign
+      responses:
+        "201":
+          description: Project created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProjectSummary"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
+
+  /projects/{id}:
+    parameters:
+      - $ref: "#/components/parameters/ProjectId"
+
+    get:
+      tags:
+        - Projects
+      summary: Get a project with its columns and tasks
+      operationId: getProjectById
+      security:
+        - cookieAuth: []
+      responses:
+        "200":
+          description: Project details
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProjectDetails"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: Project not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                error: Project not found
+        "500":
+          $ref: "#/components/responses/InternalServerError"
+
+  /projects/{projectId}/tasks:
+    parameters:
+      - $ref: "#/components/parameters/ProjectIdWithName"
+
+    post:
+      tags:
+        - Kanban Tasks
+      summary: Create a task in a project
+      operationId: createProjectTask
+      security:
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/KanbanTaskCreateRequest"
+            example:
+              title: Create the profile page
+              description: Connect the profile form to the API
+              columnId: 607750d5-0155-41fd-a402-aa20f35ddcfd
       responses:
         "201":
           description: Task created
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/Task"
+                $ref: "#/components/schemas/KanbanTask"
         "400":
-          description: Invalid task
+          description: Invalid task, project or column
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: Project not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                error: Project not found
+        "500":
+          $ref: "#/components/responses/InternalServerError"
+
+  /tasks/{id}:
+    parameters:
+      - $ref: "#/components/parameters/KanbanTaskId"
+
+    patch:
+      tags:
+        - Kanban Tasks
+      summary: Update a task
+      description: Only the title and description can be updated with this endpoint
+      operationId: updateKanbanTask
+      security:
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/KanbanTaskUpdateRequest"
+            example:
+              title: Updated task title
+              description: Updated task description
+      responses:
+        "200":
+          description: Task updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/KanbanTask"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: Task not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                error: Task not found
+        "500":
+          $ref: "#/components/responses/InternalServerError"
+
+    delete:
+      tags:
+        - Kanban Tasks
+      summary: Delete a task
+      operationId: deleteKanbanTask
+      security:
+        - cookieAuth: []
+      responses:
+        "204":
+          description: Task deleted
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: Task not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                error: Task not found
+        "500":
+          $ref: "#/components/responses/InternalServerError"
+
+  /tasks/{id}/status:
+    parameters:
+      - $ref: "#/components/parameters/KanbanTaskId"
+
+    patch:
+      tags:
+        - Kanban Tasks
+      summary: Move a task to another column
+      operationId: updateTaskStatus
+      security:
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TaskStatusUpdateRequest"
+            example:
+              columnId: 607750d5-0155-41fd-a402-aa20f35ddcfd
+      responses:
+        "200":
+          description: Task moved
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/KanbanTask"
+        "400":
+          description: Invalid task or target column
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: Task or target column not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
+
+  /items:
+    get:
+      tags:
+        - Legacy Items
+      summary: Get all legacy Todo items
+      operationId: getItems
+      security:
+        - cookieAuth: []
+      responses:
+        "200":
+          description: Todo item list
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/TodoItem"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
+
+    post:
+      tags:
+        - Legacy Items
+      summary: Create a legacy Todo item
+      operationId: createItem
+      security:
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TodoItemCreateRequest"
+            example:
+              name: Create Swagger documentation
+      responses:
+        "201":
+          description: Todo item created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TodoItem"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
 
   /items/{id}:
     parameters:
@@ -186,27 +582,173 @@ paths:
 
     put:
       tags:
-        - Tasks
-      summary: Update a task
+        - Legacy Items
+      summary: Update a legacy Todo item
       operationId: updateItem
+      security:
+        - cookieAuth: []
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              $ref: "#/components/schemas/TaskInput"
+              $ref: "#/components/schemas/TodoItemUpdateRequest"
             example:
               name: Create Swagger documentation
               completed: true
       responses:
         "200":
-          description: Task updated
+          description: Todo item updated
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/Task"
+                $ref: "#/components/schemas/TodoItem"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
         "404":
-          description: Task not found
+          $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
+
+    delete:
+      tags:
+        - Legacy Items
+      summary: Delete a legacy Todo item
+      operationId: deleteItem
+      security:
+        - cookieAuth: []
+      responses:
+        "204":
+          description: Todo item deleted
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
+
+  /api/projects/{projectId}/columns:
+    post:
+      tags:
+        - Columns
+      summary: Create custom column
+      operationId: createColumn
+      security:
+        - cookieAuth: []
+      parameters:
+        - name: projectId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateColumnRequest"
+      responses:
+        "201":
+          description: Column created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ColumnResponse"
+        "400":
+          description: Invalid column data
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Project not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /api/projects/{projectId}/columns/reorder:
+    patch:
+      tags:
+        - Columns
+      summary: Batch update column positions/indices
+      operationId: reorderColumns
+      security:
+        - cookieAuth: []
+      parameters:
+        - name: projectId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ReorderColumnsRequest"
+      responses:
+        "200":
+          description: Columns reordered
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ColumnResponse"
+        "400":
+          description: Invalid reorder request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Project not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /api/columns/{id}:
+    patch:
+      tags:
+        - Columns
+      summary: Rename column
+      operationId: renameColumn
+      security:
+        - cookieAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RenameColumnRequest"
+      responses:
+        "200":
+          description: Column renamed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ColumnResponse"
+        "400":
+          description: Invalid name
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Column not found
           content:
             application/json:
               schema:
@@ -214,14 +756,40 @@ paths:
 
     delete:
       tags:
-        - Tasks
-      summary: Delete a task
-      operationId: deleteItem
+        - Columns
+      summary: Delete column
+      operationId: deleteColumn
+      security:
+        - cookieAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: moveToColumnId
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+        - name: cascade
+          in: query
+          required: false
+          schema:
+            type: boolean
       responses:
         "204":
-          description: Task deleted
+          description: Column deleted
+        "400":
+          description: Column is non-empty or target column invalid
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
         "404":
-          description: Task not found
+          description: Column not found
           content:
             application/json:
               schema:
@@ -233,16 +801,90 @@ components:
       type: apiKey
       in: cookie
       name: access_token
+      description: JWT access token stored in an HttpOnly cookie
 
   parameters:
     ItemId:
       name: id
       in: path
       required: true
-      description: Task identifier
+      description: Legacy Todo item identifier
       schema:
         type: string
         format: uuid
+
+    ProjectId:
+      name: id
+      in: path
+      required: true
+      description: Project identifier
+      schema:
+        type: string
+        format: uuid
+
+    ProjectIdWithName:
+      name: projectId
+      in: path
+      required: true
+      description: Project identifier
+      schema:
+        type: string
+        format: uuid
+
+    KanbanTaskId:
+      name: id
+      in: path
+      required: true
+      description: Kanban task identifier
+      schema:
+        type: string
+        format: uuid
+
+  responses:
+    BadRequest:
+      description: Invalid request
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+          example:
+            error: Invalid request data
+
+    Unauthorized:
+      description: Authentication required
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+          example:
+            error: Authentication required
+
+    NotFound:
+      description: Resource not found
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+          example:
+            error: Resource not found
+
+    Conflict:
+      description: Resource conflict
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+          example:
+            error: Resource already exists
+
+    InternalServerError:
+      description: Internal server error
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+          example:
+            error: Internal server error
 
   schemas:
     RegisterRequest:
@@ -250,6 +892,7 @@ components:
       required:
         - email
         - password
+      additionalProperties: false
       properties:
         email:
           type: string
@@ -266,38 +909,16 @@ components:
       required:
         - email
         - password
+      additionalProperties: false
       properties:
         email:
           type: string
           format: email
+          maxLength: 255
         password:
           type: string
           format: password
           writeOnly: true
-
-    User:
-      type: object
-      required:
-        - id
-        - email
-      properties:
-        id:
-          type: string
-          format: uuid
-        email:
-          type: string
-          format: email
-        createdAt:
-          type: string
-          format: date-time
-
-    UserResponse:
-      type: object
-      required:
-        - user
-      properties:
-        user:
-          $ref: "#/components/schemas/User"
 
     AuthenticatedUser:
       type: object
@@ -308,7 +929,272 @@ components:
           type: string
           format: uuid
 
-    Task:
+    User:
+      type: object
+      required:
+        - id
+        - email
+      properties:
+        id:
+          type: string
+          format: uuid
+        displayName:
+          type: string
+          nullable: true
+          maxLength: 100
+          example: Marie Dupont
+        email:
+          type: string
+          format: email
+          maxLength: 255
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+      example:
+        id: 20ad6810-9bb0-4fe4-9375-831081867cbb
+        displayName: Marie Dupont
+        email: marie.dupont@example.com
+        createdAt: "2026-09-01T10:00:00.000Z"
+        updatedAt: "2026-09-18T12:00:00.000Z"
+
+    UserResponse:
+      type: object
+      required:
+        - user
+      properties:
+        user:
+          $ref: "#/components/schemas/User"
+
+    ProfileUpdateRequest:
+      type: object
+      required:
+        - email
+      additionalProperties: false
+      properties:
+        displayName:
+          type: string
+          nullable: true
+          maxLength: 100
+        email:
+          type: string
+          format: email
+          maxLength: 255
+
+    PasswordUpdateRequest:
+      type: object
+      required:
+        - currentPassword
+        - newPassword
+      additionalProperties: false
+      properties:
+        currentPassword:
+          type: string
+          format: password
+          writeOnly: true
+        newPassword:
+          type: string
+          format: password
+          minLength: 12
+          writeOnly: true
+
+    DeleteAccountRequest:
+      type: object
+      required:
+        - password
+      additionalProperties: false
+      properties:
+        password:
+          type: string
+          format: password
+          writeOnly: true
+
+    PersonalDataExport:
+      type: object
+      required:
+        - exportedAt
+        - profile
+        - projects
+      properties:
+        exportedAt:
+          type: string
+          format: date-time
+        profile:
+          $ref: "#/components/schemas/User"
+        projects:
+          type: array
+          items:
+            $ref: "#/components/schemas/ProjectDetails"
+
+    ProjectCreateRequest:
+      type: object
+      required:
+        - name
+      additionalProperties: false
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 255
+        description:
+          type: string
+          nullable: true
+          maxLength: 2000
+
+    ProjectSummary:
+      type: object
+      required:
+        - id
+        - name
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+          maxLength: 255
+        description:
+          type: string
+          nullable: true
+        ownerId:
+          type: string
+          format: uuid
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+      example:
+        id: 9a4a3052-93cd-49a9-bc06-d311858312d3
+        name: Website redesign
+        description: Kanban board for the website redesign
+        ownerId: 20ad6810-9bb0-4fe4-9375-831081867cbb
+        createdAt: "2026-09-18T10:00:00.000Z"
+        updatedAt: "2026-09-18T10:00:00.000Z"
+
+    ProjectDetails:
+      allOf:
+        - $ref: "#/components/schemas/ProjectSummary"
+        - type: object
+          required:
+            - columns
+          properties:
+            columns:
+              type: array
+              items:
+                $ref: "#/components/schemas/KanbanColumn"
+
+    KanbanColumn:
+      type: object
+      required:
+        - id
+        - name
+        - tasks
+      properties:
+        id:
+          type: string
+          format: uuid
+        projectId:
+          type: string
+          format: uuid
+        name:
+          type: string
+          maxLength: 255
+        position:
+          type: integer
+          minimum: 0
+        tasks:
+          type: array
+          items:
+            $ref: "#/components/schemas/KanbanTask"
+
+    KanbanTaskCreateRequest:
+      type: object
+      required:
+        - title
+      additionalProperties: false
+      properties:
+        title:
+          type: string
+          minLength: 1
+          maxLength: 255
+        description:
+          type: string
+          nullable: true
+          maxLength: 2000
+        columnId:
+          type: string
+          format: uuid
+          description: Target column. The first project column is used when omitted
+
+    KanbanTaskUpdateRequest:
+      type: object
+      minProperties: 1
+      additionalProperties: false
+      properties:
+        title:
+          type: string
+          minLength: 1
+          maxLength: 255
+        description:
+          type: string
+          nullable: true
+          maxLength: 2000
+
+    TaskStatusUpdateRequest:
+      type: object
+      required:
+        - columnId
+      additionalProperties: false
+      properties:
+        columnId:
+          type: string
+          format: uuid
+
+    KanbanTask:
+      type: object
+      required:
+        - id
+        - title
+      properties:
+        id:
+          type: string
+          format: uuid
+        projectId:
+          type: string
+          format: uuid
+        columnId:
+          type: string
+          format: uuid
+        title:
+          type: string
+          maxLength: 255
+        description:
+          type: string
+          nullable: true
+        position:
+          type: integer
+          minimum: 0
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+      example:
+        id: a178a10e-1d01-43af-8df8-5ecbf5f11dd5
+        projectId: 9a4a3052-93cd-49a9-bc06-d311858312d3
+        columnId: 607750d5-0155-41fd-a402-aa20f35ddcfd
+        title: Create the profile page
+        description: Connect the profile form to the API
+        position: 0
+        createdAt: "2026-09-18T10:30:00.000Z"
+        updatedAt: "2026-09-18T10:30:00.000Z"
+
+    TodoItem:
       type: object
       required:
         - id
@@ -323,12 +1209,28 @@ components:
           maxLength: 255
         completed:
           type: boolean
+      example:
+        id: 78a148e5-c35a-48b5-9006-c40683477f0c
+        name: Create Swagger documentation
+        completed: false
 
-    TaskInput:
+    TodoItemCreateRequest:
+      type: object
+      required:
+        - name
+      additionalProperties: false
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 255
+
+    TodoItemUpdateRequest:
       type: object
       required:
         - name
         - completed
+      additionalProperties: false
       properties:
         name:
           type: string
@@ -344,3 +1246,70 @@ components:
       properties:
         error:
           type: string
+
+    CreateColumnRequest:
+      type: object
+      required:
+        - name
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 255
+          example: QA Review
+        order_index:
+          type: integer
+          minimum: 0
+          example: 3
+
+    RenameColumnRequest:
+      type: object
+      required:
+        - name
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 255
+          example: Done & Verified
+
+    ColumnOrderItem:
+      type: object
+      required:
+        - id
+      properties:
+        id:
+          type: string
+          format: uuid
+        order_index:
+          type: integer
+          minimum: 0
+
+    ReorderColumnsRequest:
+      type: object
+      required:
+        - columns
+      properties:
+        columns:
+          type: array
+          items:
+            $ref: "#/components/schemas/ColumnOrderItem"
+
+    ColumnResponse:
+      type: object
+      required:
+        - id
+        - project_id
+        - name
+        - order_index
+      properties:
+        id:
+          type: string
+          format: uuid
+        project_id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        order_index:
+          type: integer

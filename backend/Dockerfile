@@ -24,4 +24,4 @@ USER app
 
 EXPOSE 3000
 
-CMD ["node", "index.js"]
+CMD ["node", "--require", "./tracer.js", "index.js"]

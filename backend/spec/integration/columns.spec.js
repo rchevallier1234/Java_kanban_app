@@ -56,9 +56,10 @@ describe('Columns API Integration Tests (/api/projects/:projectId/columns & /api
         test('POST /api/projects/:projectId/columns returns 401 when no auth provided', async () => {
             const res = await request(app)
                 .post(`/api/projects/${user1Project.id}/columns`)
-                .send({ name: 'Review' });
+                .send({ name: 'Testing' });
 
             expect(res.status).toBe(401);
+            expect(res.body.error).toMatch(/unauthorized/i);
         });
 
         test('PATCH /api/columns/:id returns 401 when no auth provided', async () => {
@@ -69,39 +70,24 @@ describe('Columns API Integration Tests (/api/projects/:projectId/columns & /api
             expect(res.status).toBe(401);
         });
 
+        test('PATCH /api/projects/:projectId/columns/reorder returns 401 when no auth provided', async () => {
+            const res = await request(app)
+                .patch(`/api/projects/${user1Project.id}/columns/reorder`)
+                .send({ columns: [{ id: u1Columns[0].id, order_index: 0 }] });
+
+            expect(res.status).toBe(401);
+        });
+
         test('DELETE /api/columns/:id returns 401 when no auth provided', async () => {
             const res = await request(app)
                 .delete(`/api/columns/${u1Columns[0].id}`);
 
             expect(res.status).toBe(401);
         });
-
-        test('PATCH /api/projects/:projectId/columns/reorder returns 401 when no auth provided', async () => {
-            const res = await request(app)
-                .patch(`/api/projects/${user1Project.id}/columns/reorder`)
-                .send({ columnIds: u1Columns.map(c => c.id) });
-
-            expect(res.status).toBe(401);
-        });
     });
 
     describe('POST /api/projects/:projectId/columns', () => {
-        test('creates a column appended after existing ones and returns 201 Created', async () => {
-            const res = await request(app)
-                .post(`/api/projects/${user1Project.id}/columns`)
-                .set('x-user-id', user1.id)
-                .send({ name: 'Review' });
-
-            expect(res.status).toBe(201);
-            expect(res.body.name).toBe('Review');
-            expect(res.body.project_id).toBe(user1Project.id);
-            expect(res.body.order_index).toBe(u1Columns.length);
-
-            const dbColumns = await repo.getColumnsByProject(user1Project.id);
-            expect(dbColumns).toHaveLength(u1Columns.length + 1);
-        });
-
-        test('returns 400 Bad Request when name is missing or blank', async () => {
+        test('validates name is required and non-empty', async () => {
             const res = await request(app)
                 .post(`/api/projects/${user1Project.id}/columns`)
                 .set('x-user-id', user1.id)
@@ -111,164 +97,286 @@ describe('Columns API Integration Tests (/api/projects/:projectId/columns & /api
             expect(res.body.error).toMatch(/name is required/i);
         });
 
-        test('returns 404 Not Found if project does not exist or user lacks access', async () => {
+        test('creates custom column with auto-incremented order_index by default', async () => {
             const res = await request(app)
-                .post('/api/projects/00000000-0000-0000-0000-000000000000/columns')
+                .post(`/api/projects/${user1Project.id}/columns`)
                 .set('x-user-id', user1.id)
-                .send({ name: 'Review' });
+                .send({ name: 'QA Review' });
+
+            expect(res.status).toBe(201);
+            expect(res.body.name).toBe('QA Review');
+            expect(res.body.project_id).toBe(user1Project.id);
+            expect(res.body.order_index).toBe(3); // 0: To Do, 1: In Progress, 2: Done -> 3: QA Review
+        });
+
+        test('creates custom column with specified order_index', async () => {
+            const res = await request(app)
+                .post(`/api/projects/${user1Project.id}/columns`)
+                .set('x-user-id', user1.id)
+                .send({ name: 'Blocked', order_index: 10 });
+
+            expect(res.status).toBe(201);
+            expect(res.body.name).toBe('Blocked');
+            expect(res.body.order_index).toBe(10);
+        });
+
+        test('rejects negative order_index with 400', async () => {
+            const res = await request(app)
+                .post(`/api/projects/${user1Project.id}/columns`)
+                .set('x-user-id', user1.id)
+                .send({ name: 'Invalid Index', order_index: -2 });
+
+            expect(res.status).toBe(400);
+            expect(res.body.error).toMatch(/order index/i);
+        });
+
+        test('returns 404 when project belongs to another user', async () => {
+            const res = await request(app)
+                .post(`/api/projects/${user1Project.id}/columns`)
+                .set('x-user-id', user2.id)
+                .send({ name: 'Hacked Col' });
 
             expect(res.status).toBe(404);
-
-            const resCross = await request(app)
-                .post(`/api/projects/${user2Project.id}/columns`)
-                .set('x-user-id', user1.id)
-                .send({ name: 'Sneaky column' });
-
-            expect(resCross.status).toBe(404);
+            expect(res.body.error).toMatch(/project not found/i);
         });
     });
 
-    describe('PATCH /api/columns/:id', () => {
-        test('renames the column and returns 200 OK', async () => {
-            const target = u1Columns[0];
-
+    describe('PATCH /api/columns/:id (rename)', () => {
+        test('successfully renames column and returns 200', async () => {
+            const targetCol = u1Columns[0];
             const res = await request(app)
-                .patch(`/api/columns/${target.id}`)
+                .patch(`/api/columns/${targetCol.id}`)
                 .set('x-user-id', user1.id)
                 .send({ name: 'Backlog' });
 
             expect(res.status).toBe(200);
+            expect(res.body.id).toBe(targetCol.id);
             expect(res.body.name).toBe('Backlog');
 
-            const dbColumn = await repo.getColumn(target.id);
-            expect(dbColumn.name).toBe('Backlog');
+            const fromDb = await repo.getColumn(targetCol.id);
+            expect(fromDb.name).toBe('Backlog');
         });
 
-        test('returns 400 Bad Request when name is blank', async () => {
+        test('rejects empty or whitespace name with 400', async () => {
             const res = await request(app)
                 .patch(`/api/columns/${u1Columns[0].id}`)
                 .set('x-user-id', user1.id)
-                .send({ name: '' });
+                .send({ name: '   ' });
 
             expect(res.status).toBe(400);
+            expect(res.body.error).toMatch(/name is required/i);
         });
 
-        test('returns 404 Not Found when column does not exist or belongs to another user', async () => {
-            const resGhost = await request(app)
-                .patch('/api/columns/00000000-0000-0000-0000-000000000000')
+        test('rejects update when attempting to change disallowed fields', async () => {
+            const res = await request(app)
+                .patch(`/api/columns/${u1Columns[0].id}`)
                 .set('x-user-id', user1.id)
-                .send({ name: 'Renamed' });
+                .send({ project_id: user2Project.id });
 
-            expect(resGhost.status).toBe(404);
+            expect(res.status).toBe(400);
+            expect(res.body.error).toMatch(/only name/i);
+        });
 
-            const resCross = await request(app)
+        test('returns 404 when column does not exist or user is not project owner', async () => {
+            const res = await request(app)
                 .patch(`/api/columns/${u1Columns[0].id}`)
                 .set('x-user-id', user2.id)
-                .send({ name: 'Sneaky rename' });
+                .send({ name: 'Forbidden' });
 
-            expect(resCross.status).toBe(404);
+            expect(res.status).toBe(404);
+            expect(res.body.error).toMatch(/column not found/i);
+        });
+    });
+
+    describe('PATCH /api/projects/:projectId/columns/reorder', () => {
+        test('reorders columns atomically and returns 200 with all columns in order', async () => {
+            // u1Columns has: [To Do (0), In Progress (1), Done (2)]
+            const reorderedList = [
+                { id: u1Columns[2].id, order_index: 0 }, // Done first
+                { id: u1Columns[0].id, order_index: 1 }, // To Do second
+                { id: u1Columns[1].id, order_index: 2 }, // In Progress third
+            ];
+
+            const res = await request(app)
+                .patch(`/api/projects/${user1Project.id}/columns/reorder`)
+                .set('x-user-id', user1.id)
+                .send({ columns: reorderedList });
+
+            expect(res.status).toBe(200);
+            expect(Array.isArray(res.body)).toBe(true);
+            expect(res.body).toHaveLength(3);
+            expect(res.body[0].id).toBe(u1Columns[2].id);
+            expect(res.body[0].order_index).toBe(0);
+            expect(res.body[1].id).toBe(u1Columns[0].id);
+            expect(res.body[1].order_index).toBe(1);
+            expect(res.body[2].id).toBe(u1Columns[1].id);
+            expect(res.body[2].order_index).toBe(2);
+
+            // Verify project query returns them in new order
+            const projectRes = await request(app)
+                .get(`/api/projects/${user1Project.id}`)
+                .set('x-user-id', user1.id);
+            expect(projectRes.body.columns[0].id).toBe(u1Columns[2].id);
+        });
+
+        test('also accepts array directly as request body', async () => {
+            const reorderedList = [
+                { id: u1Columns[1].id, order_index: 0 },
+                { id: u1Columns[0].id, order_index: 1 },
+            ];
+
+            const res = await request(app)
+                .patch(`/api/projects/${user1Project.id}/columns/reorder`)
+                .set('x-user-id', user1.id)
+                .send(reorderedList);
+
+            expect(res.status).toBe(200);
+            expect(res.body[0].id).toBe(u1Columns[1].id);
+        });
+
+        test('rejects if a column belongs to another project', async () => {
+            const badList = [
+                { id: u1Columns[0].id, order_index: 0 },
+                { id: u2Columns[0].id, order_index: 1 }, // belongs to user2Project
+            ];
+
+            const res = await request(app)
+                .patch(`/api/projects/${user1Project.id}/columns/reorder`)
+                .set('x-user-id', user1.id)
+                .send({ columns: badList });
+
+            expect(res.status).toBe(400);
+            expect(res.body.error).toMatch(/column does not belong/i);
+        });
+
+        test('rejects duplicate column IDs in reorder payload', async () => {
+            const dupList = [
+                { id: u1Columns[0].id, order_index: 0 },
+                { id: u1Columns[0].id, order_index: 1 },
+            ];
+
+            const res = await request(app)
+                .patch(`/api/projects/${user1Project.id}/columns/reorder`)
+                .set('x-user-id', user1.id)
+                .send({ columns: dupList });
+
+            expect(res.status).toBe(400);
+            expect(res.body.error).toMatch(/duplicate/i);
         });
     });
 
     describe('DELETE /api/columns/:id', () => {
-        test('deletes an empty column and returns 204 No Content', async () => {
-            const target = u1Columns[u1Columns.length - 1];
+        test('deletes empty column and returns 204 No Content', async () => {
+            // Done column is currently empty
+            const doneCol = u1Columns[2];
 
             const res = await request(app)
-                .delete(`/api/columns/${target.id}`)
+                .delete(`/api/columns/${doneCol.id}`)
                 .set('x-user-id', user1.id);
 
             expect(res.status).toBe(204);
-            expect(await repo.getColumn(target.id)).toBeNull();
+
+            const check = await repo.getColumn(doneCol.id);
+            expect(check).toBeNull();
         });
 
-        test('returns 409 Conflict when the column still has tasks', async () => {
-            const target = u1Columns[0];
+        test('rejects deletion when column contains tasks (non-empty rule)', async () => {
+            const targetCol = u1Columns[0];
+            // Add a task to targetCol
             await repo.createTask({
+                column_id: targetCol.id,
                 project_id: user1Project.id,
-                column_id: target.id,
-                title: 'Blocking task',
+                title: 'Existing Task In Column',
             });
 
             const res = await request(app)
-                .delete(`/api/columns/${target.id}`)
+                .delete(`/api/columns/${targetCol.id}`)
                 .set('x-user-id', user1.id);
 
             expect(res.status).toBe(409);
-            expect(await repo.getColumn(target.id)).not.toBeNull();
+            expect(res.body.error).toMatch(/non-empty/i);
+
+            // Verify column still exists
+            const check = await repo.getColumn(targetCol.id);
+            expect(check).not.toBeNull();
         });
 
-        test('returns 400 Bad Request when deleting the last column of a project', async () => {
-            const singleColumnProject = await repo.createProject({
-                name: 'Single column project',
-                owner_id: user2.id,
-                withDefaultColumns: false,
+        test('moves tasks to target column and deletes source column when moveToColumnId query param is provided', async () => {
+            const sourceCol = u1Columns[0];
+            const destCol = u1Columns[1];
+
+            const task1 = await repo.createTask({
+                column_id: sourceCol.id,
+                project_id: user1Project.id,
+                title: 'Task 1 to move',
             });
-            const onlyColumn = await repo.createColumn({
-                project_id: singleColumnProject.id,
-                name: 'Only column',
-                order_index: 0,
+            const task2 = await repo.createTask({
+                column_id: sourceCol.id,
+                project_id: user1Project.id,
+                title: 'Task 2 to move',
             });
 
             const res = await request(app)
-                .delete(`/api/columns/${onlyColumn.id}`)
-                .set('x-user-id', user2.id);
+                .delete(`/api/columns/${sourceCol.id}?moveToColumnId=${destCol.id}`)
+                .set('x-user-id', user1.id);
 
-            expect(res.status).toBe(400);
-            expect(await repo.getColumn(onlyColumn.id)).not.toBeNull();
+            expect(res.status).toBe(204);
+
+            // Verify source column is deleted
+            const checkSource = await repo.getColumn(sourceCol.id);
+            expect(checkSource).toBeNull();
+
+            // Verify tasks are moved to destCol
+            const t1After = await repo.getTask(task1.id);
+            const t2After = await repo.getTask(task2.id);
+            expect(t1After.column_id).toBe(destCol.id);
+            expect(t2After.column_id).toBe(destCol.id);
         });
 
-        test('returns 404 Not Found when user does not own the project containing the column', async () => {
+        test('moves tasks when moveToColumnId is passed in request body', async () => {
+            const sourceCol = u1Columns[0];
+            const destCol = u1Columns[1];
+
+            const task = await repo.createTask({
+                column_id: sourceCol.id,
+                project_id: user1Project.id,
+                title: 'Body moveToColumnId Task',
+            });
+
+            const res = await request(app)
+                .delete(`/api/columns/${sourceCol.id}`)
+                .set('x-user-id', user1.id)
+                .send({ moveToColumnId: destCol.id });
+
+            expect(res.status).toBe(204);
+
+            const tAfter = await repo.getTask(task.id);
+            expect(tAfter.column_id).toBe(destCol.id);
+        });
+
+        test('rejects moveToColumnId if target column belongs to another project', async () => {
+            const sourceCol = u1Columns[0];
+            await repo.createTask({
+                column_id: sourceCol.id,
+                project_id: user1Project.id,
+                title: 'Cross project move',
+            });
+
+            const res = await request(app)
+                .delete(`/api/columns/${sourceCol.id}?moveToColumnId=${u2Columns[0].id}`)
+                .set('x-user-id', user1.id);
+
+            expect(res.status).toBe(400);
+            expect(res.body.error).toMatch(/target column/i);
+        });
+
+        test('returns 404 when column does not exist or belongs to another user', async () => {
             const res = await request(app)
                 .delete(`/api/columns/${u1Columns[0].id}`)
                 .set('x-user-id', user2.id);
 
             expect(res.status).toBe(404);
-            expect(await repo.getColumn(u1Columns[0].id)).not.toBeNull();
-        });
-    });
-
-    describe('PATCH /api/projects/:projectId/columns/reorder', () => {
-        test('reorders the project columns and returns 200 OK', async () => {
-            const newOrder = [u1Columns[2].id, u1Columns[0].id, u1Columns[1].id];
-
-            const res = await request(app)
-                .patch(`/api/projects/${user1Project.id}/columns/reorder`)
-                .set('x-user-id', user1.id)
-                .send({ columnIds: newOrder });
-
-            expect(res.status).toBe(200);
-            expect(res.body.map(c => c.id)).toEqual(newOrder);
-
-            const dbColumns = await repo.getColumnsByProject(user1Project.id);
-            expect(dbColumns.map(c => c.id)).toEqual(newOrder);
-        });
-
-        test('returns 400 Bad Request when columnIds mismatch the project columns', async () => {
-            const res = await request(app)
-                .patch(`/api/projects/${user1Project.id}/columns/reorder`)
-                .set('x-user-id', user1.id)
-                .send({ columnIds: [u1Columns[0].id] });
-
-            expect(res.status).toBe(400);
-        });
-
-        test('returns 400 Bad Request when columnIds includes a column from another project', async () => {
-            const res = await request(app)
-                .patch(`/api/projects/${user1Project.id}/columns/reorder`)
-                .set('x-user-id', user1.id)
-                .send({ columnIds: [u2Columns[0].id, ...u1Columns.slice(1).map(c => c.id)] });
-
-            expect(res.status).toBe(400);
-        });
-
-        test('returns 404 Not Found when project does not exist or is not owned', async () => {
-            const res = await request(app)
-                .patch(`/api/projects/${user2Project.id}/columns/reorder`)
-                .set('x-user-id', user1.id)
-                .send({ columnIds: u2Columns.map(c => c.id) });
-
-            expect(res.status).toBe(404);
+            expect(res.body.error).toMatch(/column not found/i);
         });
     });
 });

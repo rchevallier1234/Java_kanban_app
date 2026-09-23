@@ -76,10 +76,22 @@ class MockMySQLPool {
                 if (!projects.some(p => p.id === row.project_id)) {
                     throw new Error(`Cannot add or update a child row: a foreign key constraint fails (\`tasks\`, CONSTRAINT \`fk_tasks_project\` FOREIGN KEY (\`project_id\`) REFERENCES \`projects\` (\`id\`))`);
                 }
+                if (row.assigned_to) {
+                    const users = this.tables.get('users') || [];
+                    if (!users.some(u => u.id === row.assigned_to)) {
+                        throw new Error(`Cannot add or update a child row: a foreign key constraint fails (\`tasks\`, CONSTRAINT \`fk_tasks_assigned_to\` FOREIGN KEY (\`assigned_to\`) REFERENCES \`users\` (\`id\`))`);
+                    }
+                }
             }
 
             table.push(row);
             return [{ affectedRows: 1 }];
+        }
+
+        // ALTER TABLE
+        const alterMatch = trimmed.match(/ALTER\s+TABLE\s+`?([a-zA-Z0-9_]+)`?/i);
+        if (alterMatch) {
+            return [{ affectedRows: 0 }];
         }
 
         // DELETE FROM
@@ -157,11 +169,18 @@ class MockMySQLPool {
             for (const row of table) {
                 let matches = true;
                 if (whereClause) {
-                    const eqMatch = whereClause.match(/`?([a-zA-Z0-9_]+)`?\s*=\s*\?/i);
-                    if (eqMatch) {
-                        const col = eqMatch[1];
-                        const val = whereParams[0];
-                        matches = String(row[col]) === String(val);
+                    const conditions = whereClause.split(/\s+AND\s+/i);
+                    let paramIndex = 0;
+                    for (const condition of conditions) {
+                        const eqMatch = condition.match(/`?([a-zA-Z0-9_]+)`?\s*=\s*\?/i);
+                        if (eqMatch) {
+                            const col = eqMatch[1];
+                            const val = whereParams[paramIndex++];
+                            if (String(row[col]) !== String(val)) {
+                                matches = false;
+                                break;
+                            }
+                        }
                     }
                 }
 
@@ -173,6 +192,12 @@ class MockMySQLPool {
                             row[colName] = setParams[idx];
                         }
                     });
+                    if (tableName === 'tasks' && row.assigned_to) {
+                        const users = this.tables.get('users') || [];
+                        if (!users.some(u => u.id === row.assigned_to)) {
+                            throw new Error(`Cannot add or update a child row: a foreign key constraint fails (\`tasks\`, CONSTRAINT \`fk_tasks_assigned_to\` FOREIGN KEY (\`assigned_to\`) REFERENCES \`users\` (\`id\`))`);
+                        }
+                    }
                     row.updated_at = new Date().toISOString();
                     affected++;
                 }
@@ -197,11 +222,26 @@ class MockMySQLPool {
             let results = [...table];
 
             if (whereClause) {
-                const eqMatch = whereClause.match(/`?([a-zA-Z0-9_]+)`?\s*=\s*\?/i);
-                if (eqMatch) {
-                    const col = eqMatch[1];
-                    const val = params[0];
-                    results = results.filter(r => String(r[col]) === String(val));
+                const conditions = whereClause.split(/\s+AND\s+/i);
+                let paramIndex = 0;
+                for (const condition of conditions) {
+                    const dateMatch = condition.match(/DATE\(`?([a-zA-Z0-9_]+)`?\)\s*=\s*DATE\(\?\)/i);
+                    const eqMatch = condition.match(/`?([a-zA-Z0-9_]+)`?\s*=\s*\?/i);
+
+                    if (dateMatch) {
+                        const col = dateMatch[1];
+                        const val = params[paramIndex++];
+                        results = results.filter(r => {
+                            if (!r[col] || !val) return false;
+                            const d1 = new Date(r[col]).toISOString().slice(0, 10);
+                            const d2 = new Date(val).toISOString().slice(0, 10);
+                            return d1 === d2;
+                        });
+                    } else if (eqMatch) {
+                        const col = eqMatch[1];
+                        const val = params[paramIndex++];
+                        results = results.filter(r => String(r[col]) === String(val));
+                    }
                 }
             }
 

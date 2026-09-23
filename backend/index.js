@@ -7,6 +7,8 @@ require('dotenv').config({
 
 const db = require('./db');
 const app = require('./app');
+const logger = require('./logger');
+const tracer = require('./tracer');
 
 const port = Number(process.env.PORT || 3000);
 
@@ -15,13 +17,13 @@ async function startServer() {
         await db.init();
 
         app.listen(port, () => {
-            console.log(`Server listening on port ${port}`);
-            console.log(
-                `API documentation available at http://localhost:${port}/api-docs`,
-            );
+            logger.info(`Server listening on port ${port}`, { port });
+            logger.info('API documentation available', {
+                url: `http://localhost:${port}/api-docs`,
+            });
         });
     } catch (error) {
-        console.error('Failed to start server:', error);
+        logger.error('Failed to start server', { error });
         process.exit(1);
     }
 }
@@ -30,7 +32,13 @@ async function gracefulShutdown() {
     try {
         await db.teardown();
     } catch (error) {
-        console.error('Failed to close database:', error);
+        logger.error('Failed to close database', { error });
+    }
+
+    try {
+        await tracer.shutdown();
+    } catch (error) {
+        logger.error('Failed to flush telemetry', { error });
     } finally {
         process.exit(0);
     }
