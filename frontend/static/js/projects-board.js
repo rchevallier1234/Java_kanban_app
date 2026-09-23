@@ -110,8 +110,16 @@ function TaskCard(props) {
     var initials = getAssigneeInitials(task, props.assigneeOptions);
 
     return (
-        <Card className={`kanban-task-card p-2 mb-2 border-0 ${overdue ? 'kanban-task-card-overdue' : ''}`}>
-            <div className="d-flex justify-content-between align-items-start">
+        <Card
+            className={
+                `kanban-task-card p-2 mb-2 border-0 ` +
+                `${overdue ? 'kanban-task-card-overdue' : ''} ` +
+                `${props.dragging ? 'kanban-task-dragging' : ''}`
+            }
+            draggable
+            onDragStart={props.onDragStart}
+            onDragEnd={props.onDragEnd}>
+                <div className="d-flex justify-content-between align-items-start">
                 <div className="kanban-task-title">{task.title}</div>
                 <div className="d-flex align-items-center">
                     <Button size="sm" variant="light" className="kanban-task-edit p-0" title="Modifier la tâche" onClick={function () { return props.onEdit(task); }}>
@@ -201,26 +209,47 @@ function ProjectsView(props) {
     var _useState16 = useState(null);
     var editingTask = _useState16[0];
     var setEditingTask = _useState16[1];
-    var _useState17 = useState('');
-    var taskPriority = _useState17[0];
-    var setTaskPriority = _useState17[1];
-    var _useState18 = useState('');
-    var taskDueDate = _useState18[0];
-    var setTaskDueDate = _useState18[1];
-    var _useState19 = useState('');
-    var taskAssignee = _useState19[0];
-    var setTaskAssignee = _useState19[1];
-    var _useState20 = useState('');
-    var priorityFilter = _useState20[0];
-    var setPriorityFilter = _useState20[1];
-    var _useState21 = useState(false);
-    var hideCompleted = _useState21[0];
-    var setHideCompleted = _useState21[1];
-    var _useState22 = useState('created');
-    var taskSort = _useState22[0];
-    var setTaskSort = _useState22[1];
 
-    var assigneeOptions = currentUser.id ? [{ id: currentUser.id, email: currentUser.email }] : [];
+    var _useState17 = useState(null);
+    var draggedTaskId = _useState17[0];
+    var setDraggedTaskId = _useState17[1];
+
+    var _useState18 = useState(null);
+    var dragOverColumnId = _useState18[0];
+    var setDragOverColumnId = _useState18[1];
+
+    var _useState19 = useState('');
+    var taskPriority = _useState19[0];
+    var setTaskPriority = _useState19[1];
+
+    var _useState20 = useState('');
+    var taskDueDate = _useState20[0];
+    var setTaskDueDate = _useState20[1];
+
+    var _useState21 = useState('');
+    var taskAssignee = _useState21[0];
+    var setTaskAssignee = _useState21[1];
+
+    var _useState22 = useState('');
+    var priorityFilter = _useState22[0];
+    var setPriorityFilter = _useState22[1];
+
+    var _useState23 = useState(false);
+    var hideCompleted = _useState23[0];
+    var setHideCompleted = _useState23[1];
+
+    var _useState24 = useState('created');
+    var taskSort = _useState24[0];
+    var setTaskSort = _useState24[1];
+
+    var assigneeOptions = currentUser.id
+        ? [
+            {
+                id: currentUser.id,
+                email: currentUser.email,
+            },
+        ]
+        : [];
 
     var fetchProjects = useCallback(function () {
         setLoading(true);
@@ -506,6 +535,55 @@ function ProjectsView(props) {
             });
     }
 
+    function handleTaskDragStart(e, task) {
+        setDraggedTaskId(task.id);
+        e.dataTransfer.effectAllowed = 'move';
+        e.dataTransfer.setData('text/plain', task.id);
+    }
+
+    function handleTaskDragEnd() {
+        setDraggedTaskId(null);
+        setDragOverColumnId(null);
+    }
+
+    function handleColumnDragOver(e, columnId) {
+        e.preventDefault();
+        e.dataTransfer.dropEffect = 'move';
+
+        if (dragOverColumnId !== columnId) {
+            setDragOverColumnId(columnId);
+        }
+    }
+
+    function handleColumnDragLeave(columnId) {
+        setDragOverColumnId(function (current) {
+            return current === columnId ? null : current;
+        });
+    }
+
+    function handleColumnDrop(e, column) {
+        e.preventDefault();
+
+        var taskId = e.dataTransfer.getData('text/plain') || draggedTaskId;
+
+        setDragOverColumnId(null);
+        setDraggedTaskId(null);
+
+        if (!taskId) {
+            return;
+        }
+
+        var alreadyInColumn = (column.tasks || []).some(function (task) {
+            return task.id === taskId;
+        });
+
+        if (alreadyInColumn) {
+            return;
+        }
+
+        handleUpdateTaskStatus(taskId, column.id);
+    }
+
     function handleDeleteTask(taskId) {
         setError(null);
 
@@ -703,15 +781,85 @@ function ProjectsView(props) {
                                                         <Badge variant="secondary">{(column.tasks || []).length}</Badge>
                                                     </div>
 
-                                                    <div className="kanban-col-content">
+                                                    <div
+                                                        className={
+                                                            `kanban-col-content ` +
+                                                            `${dragOverColumnId === column.id
+                                                                ? 'kanban-col-content-drag-over'
+                                                                : ''}`
+                                                        }
+                                                        onDragOver={function (event) {
+                                                            return handleColumnDragOver(
+                                                                event,
+                                                                column.id,
+                                                            );
+                                                        }}
+                                                        onDragLeave={function () {
+                                                            return handleColumnDragLeave(
+                                                                column.id,
+                                                            );
+                                                        }}
+                                                        onDrop={function (event) {
+                                                            return handleColumnDrop(
+                                                                event,
+                                                                column,
+                                                            );
+                                                        }}
+                                                    >
                                                         {getVisibleTasks(column, index).length === 0 ? (
-                                                            <div className="text-muted text-center small mt-3" style={{ opacity: 0.7 }}>
+                                                            <div
+                                                                className="text-muted text-center small mt-3"
+                                                                style={{ opacity: 0.7 }}
+                                                            >
                                                                 Aucune tâche
                                                             </div>
                                                         ) : (
-                                                            getVisibleTasks(column, index).map(function (task) {
-                                                                return <TaskCard key={task.id} task={task} completed={getColumnTone(column.name, index) === 'done'} columnId={column.id} columns={selectedProject.columns || []} assigneeOptions={assigneeOptions} onEdit={openEditTask} onDelete={handleDeleteTask} onMove={handleUpdateTaskStatus} />;
-                                                            })
+                                                            getVisibleTasks(column, index).map(
+                                                                function (task) {
+                                                                    return (
+                                                                        <TaskCard
+                                                                            key={task.id}
+                                                                            task={task}
+                                                                            completed={
+                                                                                getColumnTone(
+                                                                                    column.name,
+                                                                                    index,
+                                                                                ) === 'done'
+                                                                            }
+                                                                            columnId={column.id}
+                                                                            columns={
+                                                                                selectedProject.columns ||
+                                                                                []
+                                                                            }
+                                                                            assigneeOptions={
+                                                                                assigneeOptions
+                                                                            }
+                                                                            dragging={
+                                                                                draggedTaskId ===
+                                                                                task.id
+                                                                            }
+                                                                            onDragStart={function (
+                                                                                event,
+                                                                            ) {
+                                                                                handleTaskDragStart(
+                                                                                    event,
+                                                                                    task,
+                                                                                );
+                                                                            }}
+                                                                            onDragEnd={
+                                                                                handleTaskDragEnd
+                                                                            }
+                                                                            onEdit={openEditTask}
+                                                                            onDelete={
+                                                                                handleDeleteTask
+                                                                            }
+                                                                            onMove={
+                                                                                handleUpdateTaskStatus
+                                                                            }
+                                                                        />
+                                                                    );
+                                                                },
+                                                            )
                                                         )}
                                                     </div>
                                                 </div>

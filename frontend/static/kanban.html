@@ -187,6 +187,13 @@
             background: rgba(var(--board-ink-rgb), 0.26);
         }
 
+        .kanban-col-content-drag-over {
+            outline: 2px dashed rgba(47, 111, 94, 0.45);
+            outline-offset: -4px;
+            border-radius: 10px;
+            background: rgba(47, 111, 94, 0.06);
+        }
+
         .kanban-col-title {
             display: flex;
             justify-content: space-between;
@@ -223,6 +230,15 @@
             border: 1px solid rgba(var(--board-border-rgb), 0.95) !important;
             border-radius: 12px;
             box-shadow: 0 1px 1px rgba(var(--shadow-rgb), 0.06) !important;
+            cursor: grab;
+        }
+
+        .kanban-task-card:active {
+            cursor: grabbing;
+        }
+
+        .kanban-task-dragging {
+            opacity: 0.45;
         }
 
         .kanban-task-card-overdue {
@@ -248,27 +264,50 @@
             font-weight: 700;
         }
 
-        .task-priority-low { color: #216e39; background: #dcf5e3; }
-        .task-priority-medium { color: #856404; background: #fff3cd; }
-        .task-priority-urgent { color: #9d2f25; background: #fbded9; }
-        .task-due-date-badge { color: #35566b; background: #e6eef0; }
-        .task-due-date-overdue { color: #9d2f25; background: #fbded9; }
+        .task-priority-low {
+            color: #216e39;
+            background: #dcf5e3;
+        }
+
+        .task-priority-medium {
+            color: #856404;
+            background: #fff3cd;
+        }
+
+        .task-priority-urgent {
+            color: #9d2f25;
+            background: #fbded9;
+        }
+
+        .task-due-date-badge {
+            color: #35566b;
+            background: #e6eef0;
+        }
+
+        .task-due-date-overdue {
+            color: #9d2f25;
+            background: #fbded9;
+        }
+
         .task-assignee-avatar {
             display: inline-flex;
             align-items: center;
             justify-content: center;
             width: 25px;
             height: 25px;
-            border-radius: 50%;
-            color: #fff;
+            color: #ffffff;
             background: var(--brand-green);
+            border-radius: 50%;
             font-size: 0.65rem;
             font-weight: 700;
         }
 
         .kanban-board-controls {
             display: grid;
-            grid-template-columns: minmax(140px, 1fr) minmax(160px, 1fr) auto;
+            grid-template-columns:
+                minmax(140px, 1fr)
+                minmax(160px, 1fr)
+                auto;
             align-items: end;
             gap: 14px;
             background: rgba(246, 243, 236, 0.8);
