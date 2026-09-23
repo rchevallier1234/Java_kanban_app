@@ -5,7 +5,74 @@ function getKanbanRepo() {
     return new KanbanRepository(db.getPool());
 }
 
-async function createTask(userId, projectId, { title, description = null, columnId = null }, repo = getKanbanRepo()) {
+const VALID_PRIORITIES = ['LOW', 'MEDIUM', 'HIGH', 'URGENT'];
+
+function validatePriority(priority) {
+    if (priority === undefined || priority === null) {
+        return 'MEDIUM';
+    }
+    if (typeof priority !== 'string' || !VALID_PRIORITIES.includes(priority.toUpperCase())) {
+        const error = new Error(`Priority must be one of: ${VALID_PRIORITIES.join(', ')}`);
+        error.code = 'INVALID_PRIORITY';
+        throw error;
+    }
+    return priority.toUpperCase();
+}
+
+function validateDueDate(dueDate) {
+    if (dueDate === undefined || dueDate === null || dueDate === '') {
+        return null;
+    }
+    if (typeof dueDate !== 'string') {
+        const error = new Error('Due date must be a valid ISO date string');
+        error.code = 'INVALID_DUE_DATE';
+        throw error;
+    }
+
+    const parsed = new Date(dueDate);
+    if (isNaN(parsed.getTime())) {
+        const error = new Error('Due date must be a valid ISO date string');
+        error.code = 'INVALID_DUE_DATE';
+        throw error;
+    }
+
+
+    const now = new Date();
+    if (parsed.getTime() < now.getTime()) {
+        const error = new Error('Due date cannot be in the past');
+        error.code = 'PAST_DUE_DATE';
+        throw error;
+    }
+
+    return parsed.toISOString();
+}
+
+async function validateAssignee(assignedTo, repo) {
+    if (assignedTo === undefined || assignedTo === null || assignedTo === '') {
+        return null;
+    }
+    if (typeof assignedTo !== 'string' || assignedTo.trim() === '') {
+        const error = new Error('Assigned to must be a valid user ID string');
+        error.code = 'INVALID_ASSIGNEE';
+        throw error;
+    }
+
+    const user = await repo.getUser(assignedTo);
+    if (!user) {
+        const error = new Error('Assigned user not found');
+        error.code = 'USER_NOT_FOUND';
+        throw error;
+    }
+
+    return assignedTo;
+}
+
+async function createTask(
+    userId,
+    projectId,
+    { title, description = null, columnId = null, priority = 'MEDIUM', dueDate = null, due_date = null, assignedTo = null, assigned_to = null },
+    repo = getKanbanRepo(),
+) {
     if (!projectId || typeof projectId !== 'string') {
         const error = new Error('Project ID is required');
         error.code = 'INVALID_PROJECT_ID';
@@ -30,6 +97,12 @@ async function createTask(userId, projectId, { title, description = null, column
         error.code = 'INVALID_DESCRIPTION';
         throw error;
     }
+
+    const finalPriority = validatePriority(priority);
+    const rawDueDate = dueDate !== null && dueDate !== undefined ? dueDate : due_date;
+    const finalDueDate = validateDueDate(rawDueDate);
+    const rawAssignedTo = assignedTo !== null && assignedTo !== undefined ? assignedTo : assigned_to;
+    const finalAssignedTo = await validateAssignee(rawAssignedTo, repo);
 
     const columns = await repo.getColumnsByProject(projectId);
     if (!columns || columns.length === 0) {
@@ -66,6 +139,9 @@ async function createTask(userId, projectId, { title, description = null, column
         column_id: targetColumnId,
         title: trimmedTitle,
         description: cleanDescription,
+        priority: finalPriority,
+        due_date: finalDueDate,
+        assigned_to: finalAssignedTo,
     });
 
     return task;
@@ -115,7 +191,12 @@ async function updateTaskStatus(userId, taskId, columnId, repo = getKanbanRepo()
     return updatedTask;
 }
 
-async function updateTask(userId, taskId, { title, description }, repo = getKanbanRepo()) {
+async function updateTask(
+    userId,
+    taskId,
+    { title, description, priority, dueDate, due_date, assignedTo, assigned_to },
+    repo = getKanbanRepo(),
+) {
     if (!taskId || typeof taskId !== 'string') {
         const error = new Error('Task ID is required');
         error.code = 'INVALID_TASK_ID';
@@ -148,11 +229,31 @@ async function updateTask(userId, taskId, { title, description }, repo = getKanb
         throw error;
     }
 
-    const updatedTask = await repo.updateTask(taskId, {
-        title: title !== undefined ? title.trim() : task.title,
-        description: description !== null && description !== undefined ? description.trim() : task.description,
-    });
+    const fieldsToUpdate = {};
 
+    if (title !== undefined) {
+        fieldsToUpdate.title = title.trim();
+    }
+
+    if (description !== undefined) {
+        fieldsToUpdate.description = description !== null ? description.trim() : null;
+    }
+
+    if (priority !== undefined) {
+        fieldsToUpdate.priority = validatePriority(priority);
+    }
+
+    const rawDueDate = dueDate !== undefined ? dueDate : due_date;
+    if (rawDueDate !== undefined) {
+        fieldsToUpdate.due_date = validateDueDate(rawDueDate);
+    }
+
+    const rawAssignedTo = assignedTo !== undefined ? assignedTo : assigned_to;
+    if (rawAssignedTo !== undefined) {
+        fieldsToUpdate.assigned_to = await validateAssignee(rawAssignedTo, repo);
+    }
+
+    const updatedTask = await repo.updateTask(taskId, fieldsToUpdate);
     return updatedTask;
 }
 

@@ -106,6 +106,47 @@ describe('projectService unit tests', () => {
             expect(project.tasks).toHaveLength(1);
         });
 
+        test('filters tasks by priority and due_date in getProjectById', async () => {
+            const created = await projectService.createProject(userId, { name: 'Filtered Board' }, repo);
+            const columns = await repo.getColumnsByProject(created.id);
+            const todoCol = columns.find(c => c.name === 'To Do');
+
+            await repo.createTask({
+                column_id: todoCol.id,
+                project_id: created.id,
+                title: 'Low priority',
+                priority: 'LOW',
+                due_date: '2026-10-10T12:00:00.000Z',
+            });
+            await repo.createTask({
+                column_id: todoCol.id,
+                project_id: created.id,
+                title: 'High priority',
+                priority: 'HIGH',
+                due_date: '2026-10-25T12:00:00.000Z',
+            });
+
+            const filteredByPriority = await projectService.getProjectById(userId, created.id, { priority: 'HIGH' }, repo);
+            expect(filteredByPriority.tasks).toHaveLength(1);
+            expect(filteredByPriority.tasks[0].title).toBe('High priority');
+
+            const filteredByDate = await projectService.getProjectById(userId, created.id, { due_date: '2026-10-10' }, repo);
+            expect(filteredByDate.tasks).toHaveLength(1);
+            expect(filteredByDate.tasks[0].title).toBe('Low priority');
+        });
+
+        test('throws INVALID_PRIORITY_FILTER when priority filter is invalid', async () => {
+            const created = await projectService.createProject(userId, { name: 'Board' }, repo);
+            await expect(projectService.getProjectById(userId, created.id, { priority: 'UNKNOWN' }, repo))
+                .rejects.toThrow('Priority filter must be one of: LOW, MEDIUM, HIGH, URGENT');
+        });
+
+        test('throws INVALID_DUE_DATE_FILTER when due date filter is invalid', async () => {
+            const created = await projectService.createProject(userId, { name: 'Board' }, repo);
+            await expect(projectService.getProjectById(userId, created.id, { due_date: 'invalid-date' }, repo))
+                .rejects.toThrow('Due date filter must be a valid date string');
+        });
+
         test('throws PROJECT_NOT_FOUND if project does not exist', async () => {
             await expect(projectService.getProjectById(userId, 'non-existent-id', repo))
                 .rejects.toThrow('Project not found');

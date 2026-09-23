@@ -66,6 +66,12 @@ npm run dev --prefix frontend
 ```
 > The UI starts on [http://localhost:3001](http://localhost:3001).
 
+### Start the Notifier (independent Redis subscriber)
+```bash
+npm run notifier --prefix backend
+```
+> This is Consumer 2. It subscribes to `domain.events.TaskAssigned` in its own process and **does not** start with the API. A crash here must not affect WebSocket board broadcasts.
+
 ---
 
 ## 📚 Documentation
@@ -74,6 +80,8 @@ npm run dev --prefix frontend
 |------------------------|-----------------------------------------------------------------------------|
 | **[CONTRIBUTING.md](./documentation/CONTRIBUTING.md)** | Contribution guidelines (commit conventions, code formatting)         |
 | **[TESTING.md](./documentation/TESTING.md)**         | Testing policy (Jest, coverage, examples)                                |
+| **[Event-Driven_Workflow_Architecture.md](./documentation/Event-Driven_Workflow_Architecture.md)** | Command → Redis → WebSocket / Notifier consumers |
+| **[Notifier.md](./documentation/Notifier.md)**       | Independent Redis Notifier subscriber (Consumer 2) |
 
 
 

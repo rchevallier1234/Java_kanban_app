@@ -10,8 +10,157 @@ var Alert = ReactBootstrap.Alert;
 var Badge = ReactBootstrap.Badge;
 var Spinner = ReactBootstrap.Spinner;
 
+var PRIORITY_OPTIONS = [
+    { value: 'LOW', label: 'Faible', className: 'task-priority-low' },
+    { value: 'MEDIUM', label: 'Moyenne', className: 'task-priority-medium' },
+    { value: 'URGENT', label: 'Urgente', className: 'task-priority-urgent' },
+];
+
+function getPriorityMeta(priority) {
+    var normalized = (priority || 'MEDIUM').toUpperCase();
+    var known = PRIORITY_OPTIONS.find(function (option) { return option.value === normalized; });
+
+    if (known) {
+        return known;
+    }
+
+    return {
+        value: normalized,
+        label: normalized === 'HIGH' ? 'Haute' : normalized,
+        className: normalized === 'HIGH' ? 'task-priority-urgent' : 'task-priority-medium',
+    };
+}
+
+function isTaskOverdue(dueDate, completed) {
+    if (!dueDate || completed) {
+        return false;
+    }
+
+    var parsedDate = new Date(dueDate);
+    return !isNaN(parsedDate.getTime()) && parsedDate.getTime() < Date.now();
+}
+
+function formatTaskDate(dueDate) {
+    if (!dueDate) {
+        return '';
+    }
+
+    var datePart = typeof dueDate === 'string' ? dueDate.slice(0, 10) : '';
+    if (/^\d{4}-\d{2}-\d{2}$/.test(datePart)) {
+        var localParts = datePart.split('-');
+        return `${localParts[2]}/${localParts[1]}/${localParts[0]}`;
+    }
+
+    var parsedDate = new Date(dueDate);
+    if (isNaN(parsedDate.getTime())) {
+        return dueDate;
+    }
+
+    return parsedDate.toLocaleDateString('fr-FR', {
+        day: '2-digit',
+        month: '2-digit',
+        year: 'numeric',
+    });
+}
+
+function getTaskDateInputValue(dueDate) {
+    if (!dueDate) {
+        return '';
+    }
+
+    if (typeof dueDate === 'string' && /^\d{4}-\d{2}-\d{2}/.test(dueDate)) {
+        return dueDate.slice(0, 10);
+    }
+
+    var parsedDate = new Date(dueDate);
+    if (isNaN(parsedDate.getTime())) {
+        return '';
+    }
+
+    return `${parsedDate.getFullYear()}-${String(parsedDate.getMonth() + 1).padStart(2, '0')}-${String(parsedDate.getDate()).padStart(2, '0')}`;
+}
+
+function toApiDueDate(dateValue) {
+    return dateValue ? `${dateValue}T23:59:59.000Z` : null;
+}
+
+function getAssigneeInitials(task, assigneeOptions) {
+    var assignedTo = task.assigned_to || task.assignedTo;
+    var assignee = (assigneeOptions || []).find(function (option) { return option.id === assignedTo; });
+    var label = assignee ? (assignee.email || assignee.id) : assignedTo;
+
+    if (!label) {
+        return '';
+    }
+
+    if (label.includes('@')) {
+        label = label.split('@')[0];
+    }
+
+    var parts = label.replace(/[^a-zA-Z0-9]+/g, ' ').trim().split(' ');
+    return parts.slice(0, 2).map(function (part) { return part.charAt(0); }).join('').toUpperCase() || label.slice(0, 2).toUpperCase();
+}
+
+function TaskCard(props) {
+    var task = props.task;
+    var completed = props.completed;
+    var priority = getPriorityMeta(task.priority);
+    var overdue = isTaskOverdue(task.due_date || task.dueDate, completed);
+    var assignedTo = task.assigned_to || task.assignedTo;
+    var initials = getAssigneeInitials(task, props.assigneeOptions);
+
+    return (
+        <Card
+            className={
+                `kanban-task-card p-2 mb-2 border-0 ` +
+                `${overdue ? 'kanban-task-card-overdue' : ''} ` +
+                `${props.dragging ? 'kanban-task-dragging' : ''}`
+            }
+            draggable
+            onDragStart={props.onDragStart}
+            onDragEnd={props.onDragEnd}>
+                <div className="d-flex justify-content-between align-items-start">
+                <div className="kanban-task-title">{task.title}</div>
+                <div className="d-flex align-items-center">
+                    <Button size="sm" variant="light" className="kanban-task-edit p-0" title="Modifier la tâche" onClick={function () { return props.onEdit(task); }}>
+                        <i className="fas fa-pen fa-xs"></i>
+                    </Button>
+                    <Button size="sm" variant="light" className="kanban-task-delete p-0 ml-1" title="Supprimer la tâche" onClick={function () { return props.onDelete(task.id); }}>
+                        <i className="fas fa-trash-alt fa-xs"></i>
+                    </Button>
+                </div>
+            </div>
+            <div className="task-card-metadata mt-2">
+                <span className={`task-priority-badge ${priority.className}`}>{priority.label}</span>
+                <span className={`task-due-date-badge ${overdue ? 'task-due-date-overdue' : ''}`}>
+                    <i className="far fa-calendar-alt mr-1"></i>{overdue ? 'En retard · ' : ''}{task.due_date || task.dueDate ? formatTaskDate(task.due_date || task.dueDate) : 'Sans échéance'}
+                </span>
+                {assignedTo ? (
+                    <span className="task-assignee-badge" title={`Assignée à ${assignedTo}`}>
+                        <span className="task-assignee-avatar">{initials}</span>
+                    </span>
+                ) : null}
+            </div>
+            {task.description && <div className="kanban-task-description">{task.description}</div>}
+            <div className="kanban-task-actions mt-2 pt-2">
+                <span className="kanban-task-actions-label">Déplacer</span>
+                <div className="kanban-task-actions-group">
+                    {props.columns.map(function (targetColumn) {
+                        return (
+                            <Button key={targetColumn.id} size="sm" variant={targetColumn.id === props.columnId ? 'secondary' : 'outline-secondary'} disabled={targetColumn.id === props.columnId} className="kanban-task-move" onClick={function () { return props.onMove(task.id, targetColumn.id); }}>
+                                {targetColumn.name}
+                            </Button>
+                        );
+                    })}
+                </div>
+            </div>
+        </Card>
+    );
+}
+
 function ProjectsView(props) {
     var userId = props.userId;
+    var currentUser = props.currentUser || {};
     var _useState = useState([]);
     var projects = _useState[0];
     var setProjects = _useState[1];
@@ -60,12 +209,47 @@ function ProjectsView(props) {
     var _useState16 = useState(null);
     var editingTask = _useState16[0];
     var setEditingTask = _useState16[1];
+
     var _useState17 = useState(null);
     var draggedTaskId = _useState17[0];
     var setDraggedTaskId = _useState17[1];
+
     var _useState18 = useState(null);
     var dragOverColumnId = _useState18[0];
     var setDragOverColumnId = _useState18[1];
+
+    var _useState19 = useState('');
+    var taskPriority = _useState19[0];
+    var setTaskPriority = _useState19[1];
+
+    var _useState20 = useState('');
+    var taskDueDate = _useState20[0];
+    var setTaskDueDate = _useState20[1];
+
+    var _useState21 = useState('');
+    var taskAssignee = _useState21[0];
+    var setTaskAssignee = _useState21[1];
+
+    var _useState22 = useState('');
+    var priorityFilter = _useState22[0];
+    var setPriorityFilter = _useState22[1];
+
+    var _useState23 = useState(false);
+    var hideCompleted = _useState23[0];
+    var setHideCompleted = _useState23[1];
+
+    var _useState24 = useState('created');
+    var taskSort = _useState24[0];
+    var setTaskSort = _useState24[1];
+
+    var assigneeOptions = currentUser.id
+        ? [
+            {
+                id: currentUser.id,
+                email: currentUser.email,
+            },
+        ]
+        : [];
 
     var fetchProjects = useCallback(function () {
         setLoading(true);
@@ -191,7 +375,7 @@ function ProjectsView(props) {
         setTaskSubmitting(true);
         setError(null);
 
-        var body = { title: taskTitle };
+        var body = { title: taskTitle, priority: taskPriority || 'MEDIUM' };
 
         if (taskDescription.trim()) {
             body.description = taskDescription.trim();
@@ -199,6 +383,14 @@ function ProjectsView(props) {
 
         if (taskColumnId) {
             body.columnId = taskColumnId;
+        }
+
+        if (taskDueDate) {
+            body.dueDate = toApiDueDate(taskDueDate);
+        }
+
+        if (taskAssignee) {
+            body.assignedTo = taskAssignee;
         }
 
         apiFetch(`/projects/${selectedProjectId}/tasks`, {
@@ -224,6 +416,9 @@ function ProjectsView(props) {
                 setTaskTitle('');
                 setTaskDescription('');
                 setTaskColumnId('');
+                setTaskPriority('MEDIUM');
+                setTaskDueDate('');
+                setTaskAssignee('');
                 setShowCreateTask(false);
                 return fetchProjectDetails(selectedProjectId);
             })
@@ -245,15 +440,26 @@ function ProjectsView(props) {
         setTaskSubmitting(true);
         setError(null);
 
+        var originalTaskDate = getTaskDateInputValue(editingTask.due_date || editingTask.dueDate);
+        var updateBody = {
+            title: taskTitle,
+            description: taskDescription,
+            priority: taskPriority || 'MEDIUM',
+            assignedTo: taskAssignee || null,
+        };
+
+        // Do not resend an unchanged overdue date: the backend correctly rejects
+        // new dates in the past, but an old task may legitimately already be overdue.
+        if (taskDueDate !== originalTaskDate) {
+            updateBody.dueDate = toApiDueDate(taskDueDate);
+        }
+
         apiFetch(`/api/tasks/${editingTask.id}`, {
             method: 'PATCH',
             headers: {
                 'Content-Type': 'application/json',
             },
-            body: JSON.stringify({
-                title: taskTitle,
-                description: taskDescription,
-            }),
+            body: JSON.stringify(updateBody),
         })
             .then(function (res) {
                 return res.json().then(function (data) {
@@ -271,6 +477,9 @@ function ProjectsView(props) {
                 updateTaskInProject(editingTask.id, {
                     title: data.title,
                     description: data.description,
+                    priority: data.priority,
+                    due_date: data.due_date,
+                    assigned_to: data.assigned_to,
                 });
                 setEditingTask(null);
                 setTaskTitle('');
@@ -287,6 +496,9 @@ function ProjectsView(props) {
     function openEditTask(task) {
         setTaskTitle(task.title || '');
         setTaskDescription(task.description || '');
+        setTaskPriority(task.priority || 'MEDIUM');
+        setTaskDueDate(getTaskDateInputValue(task.due_date || task.dueDate));
+        setTaskAssignee(task.assigned_to || '');
         setEditingTask(task);
         setShowCreateTask(false);
     }
@@ -421,6 +633,24 @@ function ProjectsView(props) {
         });
     }
 
+    function getVisibleTasks(column, columnIndex) {
+        var completed = getColumnTone(column.name, columnIndex) === 'done';
+        var visibleTasks = (column.tasks || []).filter(function (task) {
+            return (!priorityFilter || (task.priority || 'MEDIUM').toUpperCase() === priorityFilter) && (!hideCompleted || !completed);
+        });
+
+        return visibleTasks.sort(function (first, second) {
+            if (taskSort === 'priority') {
+                var order = { URGENT: 0, HIGH: 1, MEDIUM: 2, LOW: 3 };
+                return (order[(first.priority || 'MEDIUM').toUpperCase()] || 2) - (order[(second.priority || 'MEDIUM').toUpperCase()] || 2);
+            }
+            if (taskSort === 'dueDate') {
+                return new Date(first.due_date || '9999-12-31').getTime() - new Date(second.due_date || '9999-12-31').getTime();
+            }
+            return 0;
+        });
+    }
+
     return (
         <div className="projects-shell">
             {error && <Alert variant="danger" className="py-2">{error}</Alert>}
@@ -512,12 +742,34 @@ function ProjectsView(props) {
                                         setTaskTitle('');
                                         setTaskDescription('');
                                         setTaskColumnId('');
+                                        setTaskPriority('MEDIUM');
+                                        setTaskDueDate('');
+                                        setTaskAssignee(currentUser.id || '');
                                     }}
                                 >
                                     Ajouter une tâche
                                 </Button>
 
                                 <div className="mb-3"></div>
+
+                                <div className="kanban-board-controls mb-3 p-3">
+                                    <Form.Group className="mb-0">
+                                        <Form.Label className="small font-weight-bold">Priorité</Form.Label>
+                                        <Form.Control as="select" size="sm" value={priorityFilter} onChange={function (e) { return setPriorityFilter(e.target.value); }}>
+                                            <option value="">Toutes les priorités</option>
+                                            {PRIORITY_OPTIONS.map(function (option) { return <option key={option.value} value={option.value}>{option.label}</option>; })}
+                                            <option value="HIGH">Haute</option>
+                                        </Form.Control>
+                                    </Form.Group>
+                                    <Form.Group className="mb-0">
+                                        <Form.Label className="small font-weight-bold">Trier par</Form.Label>
+                                        <Form.Control as="select" size="sm" value={taskSort} onChange={function (e) { return setTaskSort(e.target.value); }}>
+                                            <option value="created">Ordre de création</option>
+                                            <option value="priority">Priorité</option>
+                                            <option value="dueDate">Échéance</option>
+                                        </Form.Control>
+                                    </Form.Group>
+                                </div>
 
                                 <Row className="kanban-board-row">
                                     {(selectedProject.columns || []).map(function (column, index) {
@@ -530,73 +782,84 @@ function ProjectsView(props) {
                                                     </div>
 
                                                     <div
-                                                        className={`kanban-col-content ${dragOverColumnId === column.id ? 'kanban-col-content-drag-over' : ''}`}
-                                                        onDragOver={function (e) { return handleColumnDragOver(e, column.id); }}
-                                                        onDragLeave={function () { return handleColumnDragLeave(column.id); }}
-                                                        onDrop={function (e) { return handleColumnDrop(e, column); }}
+                                                        className={
+                                                            `kanban-col-content ` +
+                                                            `${dragOverColumnId === column.id
+                                                                ? 'kanban-col-content-drag-over'
+                                                                : ''}`
+                                                        }
+                                                        onDragOver={function (event) {
+                                                            return handleColumnDragOver(
+                                                                event,
+                                                                column.id,
+                                                            );
+                                                        }}
+                                                        onDragLeave={function () {
+                                                            return handleColumnDragLeave(
+                                                                column.id,
+                                                            );
+                                                        }}
+                                                        onDrop={function (event) {
+                                                            return handleColumnDrop(
+                                                                event,
+                                                                column,
+                                                            );
+                                                        }}
                                                     >
-                                                        {(column.tasks || []).length === 0 ? (
-                                                            <div className="text-muted text-center small mt-3" style={{ opacity: 0.7 }}>
+                                                        {getVisibleTasks(column, index).length === 0 ? (
+                                                            <div
+                                                                className="text-muted text-center small mt-3"
+                                                                style={{ opacity: 0.7 }}
+                                                            >
                                                                 Aucune tâche
                                                             </div>
                                                         ) : (
-                                                            column.tasks.map(function (task) {
-                                                                return (
-                                                                    <Card
-                                                                        key={task.id}
-                                                                        className={`kanban-task-card p-2 mb-2 border-0 ${draggedTaskId === task.id ? 'kanban-task-dragging' : ''}`}
-                                                                        draggable
-                                                                        onDragStart={function (e) { return handleTaskDragStart(e, task); }}
-                                                                        onDragEnd={handleTaskDragEnd}
-                                                                    >
-                                                                        <div className="d-flex justify-content-between align-items-start">
-                                                                            <div className="kanban-task-title">{task.title}</div>
-                                                                            <div className="d-flex align-items-center">
-                                                                                <Button
-                                                                                    size="sm"
-                                                                                    variant="light"
-                                                                                    className="kanban-task-edit p-0"
-                                                                                    title="Modifier la tâche"
-                                                                                    onClick={function () { return openEditTask(task); }}
-                                                                                >
-                                                                                    <i className="fas fa-pen fa-xs"></i>
-                                                                                </Button>
-                                                                                <Button
-                                                                                    size="sm"
-                                                                                    variant="light"
-                                                                                    className="kanban-task-delete p-0 ml-1"
-                                                                                    title="Supprimer la tâche"
-                                                                                    onClick={function () { return handleDeleteTask(task.id); }}
-                                                                                >
-                                                                                    <i className="fas fa-trash-alt fa-xs"></i>
-                                                                                </Button>
-                                                                            </div>
-                                                                        </div>
-                                                                        {task.description && (
-                                                                            <div className="kanban-task-description">{task.description}</div>
-                                                                        )}
-                                                                        <div className="kanban-task-actions mt-2 pt-2">
-                                                                            <span className="kanban-task-actions-label">Déplacer</span>
-                                                                            <div className="kanban-task-actions-group">
-                                                                                {(selectedProject.columns || []).map(function (targetColumn) {
-                                                                                    return (
-                                                                                        <Button
-                                                                                            key={targetColumn.id}
-                                                                                            size="sm"
-                                                                                            variant={targetColumn.id === column.id ? 'secondary' : 'outline-secondary'}
-                                                                                            disabled={targetColumn.id === column.id}
-                                                                                            className="kanban-task-move"
-                                                                                            onClick={function () { return handleUpdateTaskStatus(task.id, targetColumn.id); }}
-                                                                                        >
-                                                                                            {targetColumn.name}
-                                                                                        </Button>
-                                                                                    );
-                                                                                })}
-                                                                            </div>
-                                                                        </div>
-                                                                    </Card>
-                                                                );
-                                                            })
+                                                            getVisibleTasks(column, index).map(
+                                                                function (task) {
+                                                                    return (
+                                                                        <TaskCard
+                                                                            key={task.id}
+                                                                            task={task}
+                                                                            completed={
+                                                                                getColumnTone(
+                                                                                    column.name,
+                                                                                    index,
+                                                                                ) === 'done'
+                                                                            }
+                                                                            columnId={column.id}
+                                                                            columns={
+                                                                                selectedProject.columns ||
+                                                                                []
+                                                                            }
+                                                                            assigneeOptions={
+                                                                                assigneeOptions
+                                                                            }
+                                                                            dragging={
+                                                                                draggedTaskId ===
+                                                                                task.id
+                                                                            }
+                                                                            onDragStart={function (
+                                                                                event,
+                                                                            ) {
+                                                                                handleTaskDragStart(
+                                                                                    event,
+                                                                                    task,
+                                                                                );
+                                                                            }}
+                                                                            onDragEnd={
+                                                                                handleTaskDragEnd
+                                                                            }
+                                                                            onEdit={openEditTask}
+                                                                            onDelete={
+                                                                                handleDeleteTask
+                                                                            }
+                                                                            onMove={
+                                                                                handleUpdateTaskStatus
+                                                                            }
+                                                                        />
+                                                                    );
+                                                                },
+                                                            )
                                                         )}
                                                     </div>
                                                 </div>
@@ -658,6 +921,26 @@ function ProjectsView(props) {
                                     })}
                                 </Form.Control>
                             </Form.Group>
+                            <div className="task-form-metadata-row">
+                                <Form.Group className="mb-3">
+                                    <Form.Label className="small font-weight-bold">Priorité</Form.Label>
+                                    <Form.Control as="select" value={taskPriority} onChange={function (e) { return setTaskPriority(e.target.value); }}>
+                                        {PRIORITY_OPTIONS.map(function (option) { return <option key={option.value} value={option.value}>{option.label}</option>; })}
+                                        <option value="HIGH">Haute</option>
+                                    </Form.Control>
+                                </Form.Group>
+                                <Form.Group className="mb-3">
+                                    <Form.Label className="small font-weight-bold">Date d'échéance</Form.Label>
+                                    <Form.Control type="date" value={taskDueDate} onChange={function (e) { return setTaskDueDate(e.target.value); }} />
+                                </Form.Group>
+                            </div>
+                            <Form.Group className="mb-3">
+                                <Form.Label className="small font-weight-bold">Assignée à</Form.Label>
+                                <Form.Control as="select" value={taskAssignee} onChange={function (e) { return setTaskAssignee(e.target.value); }}>
+                                    <option value="">Non assignée</option>
+                                    {assigneeOptions.map(function (assignee) { return <option key={assignee.id} value={assignee.id}>{assignee.email || assignee.id}</option>; })}
+                                </Form.Control>
+                            </Form.Group>
                             <div className="d-flex justify-content-end gap-2 project-popup-actions">
                                 <Button variant="outline-secondary" type="button" onClick={function () { return setShowCreateTask(false); }}>
                                     Annuler
@@ -706,6 +989,26 @@ function ProjectsView(props) {
                                     value={taskDescription}
                                     onChange={function (e) { return setTaskDescription(e.target.value); }}
                                 />
+                            </Form.Group>
+                            <div className="task-form-metadata-row">
+                                <Form.Group className="mb-3">
+                                    <Form.Label className="small font-weight-bold">Priorité</Form.Label>
+                                    <Form.Control as="select" value={taskPriority} onChange={function (e) { return setTaskPriority(e.target.value); }}>
+                                        {PRIORITY_OPTIONS.map(function (option) { return <option key={option.value} value={option.value}>{option.label}</option>; })}
+                                        <option value="HIGH">Haute</option>
+                                    </Form.Control>
+                                </Form.Group>
+                                <Form.Group className="mb-3">
+                                    <Form.Label className="small font-weight-bold">Date d'échéance</Form.Label>
+                                    <Form.Control type="date" value={taskDueDate} onChange={function (e) { return setTaskDueDate(e.target.value); }} />
+                                </Form.Group>
+                            </div>
+                            <Form.Group className="mb-3">
+                                <Form.Label className="small font-weight-bold">Assignée à</Form.Label>
+                                <Form.Control as="select" value={taskAssignee} onChange={function (e) { return setTaskAssignee(e.target.value); }}>
+                                    <option value="">Non assignée</option>
+                                    {assigneeOptions.map(function (assignee) { return <option key={assignee.id} value={assignee.id}>{assignee.email || assignee.id}</option>; })}
+                                </Form.Control>
                             </Form.Group>
                             <div className="d-flex justify-content-end gap-2 project-popup-actions">
                                 <Button variant="outline-secondary" type="button" onClick={function () { return setEditingTask(null); }}>

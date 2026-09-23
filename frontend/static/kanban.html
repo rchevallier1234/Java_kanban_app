@@ -7,6 +7,8 @@
         content="width=device-width, initial-scale=1, shrink-to-fit=no"
     >
 
+    <script src="js/theme.js"></script>
+
     <link
         rel="stylesheet"
         href="css/bootstrap.min.css"
@@ -25,15 +27,56 @@
     <style>
         :root {
             --board-ink: #12304b;
+            --board-ink-rgb: 18, 48, 75;
             --board-paper: #f6f3ec;
             --board-border: #d8d0c3;
+            --board-border-rgb: 216, 208, 195;
             --board-shadow: 0 1px 2px rgba(18, 48, 75, 0.06);
             --board-todo: #efede5;
             --board-doing: #dce8e4;
             --board-done: #e3ead8;
             --board-card: #ffffff;
+            --board-card-rgb: 255, 255, 255;
             --brand-green: #2f6f5e;
             --brand-green-hover: #24594b;
+            --brand-green-text: #2f6f5e;
+            --user-badge-ink: #21475f;
+            --user-badge-bg: #e6eef0;
+            --shadow-rgb: 18, 48, 75;
+            --delete-ink: #c34b3e;
+            --delete-bg: rgba(255, 248, 246, 0.95);
+            --delete-hover-bg: #fff2ee;
+            --delete-hover-ink: #9d2f25;
+            --edit-bg: rgba(244, 250, 248, 0.95);
+            --edit-hover-bg: rgba(227, 240, 236, 0.96);
+            --list-item-bg: #f4faf8;
+        }
+
+        :root[data-theme="dark"] {
+            --board-ink: #e9e6df;
+            --board-ink-rgb: 233, 230, 223;
+            --board-paper: #10151b;
+            --board-border: #31404d;
+            --board-border-rgb: 49, 64, 77;
+            --board-shadow: 0 1px 2px rgba(0, 0, 0, 0.3);
+            --board-todo: #242a22;
+            --board-doing: #1b2b29;
+            --board-done: #20281d;
+            --board-card: #1b222a;
+            --board-card-rgb: 27, 34, 42;
+            --brand-green: #357d66;
+            --brand-green-hover: #2c6a55;
+            --brand-green-text: #57c39d;
+            --user-badge-ink: #a9d4e6;
+            --user-badge-bg: #1e2f38;
+            --shadow-rgb: 0, 0, 0;
+            --delete-ink: #f0968b;
+            --delete-bg: rgba(226, 104, 92, 0.16);
+            --delete-hover-bg: rgba(226, 104, 92, 0.28);
+            --delete-hover-ink: #f0968b;
+            --edit-bg: rgba(87, 195, 157, 0.14);
+            --edit-hover-bg: rgba(87, 195, 157, 0.24);
+            --list-item-bg: rgba(87, 195, 157, 0.08);
         }
 
         body {
@@ -41,31 +84,51 @@
             padding-bottom: 40px;
             color: var(--board-ink);
             background:
-                radial-gradient(circle at top, rgba(255, 255, 255, 0.92), rgba(246, 243, 236, 0.92) 42%, rgba(241, 236, 225, 1) 100%);
+                radial-gradient(circle at top, rgba(var(--board-card-rgb), 0.92), rgba(var(--board-card-rgb), 0.5) 42%, var(--board-paper) 100%);
             font-family: "Inter", sans-serif;
+            transition: background 0.15s ease, color 0.15s ease;
+        }
+
+        .theme-toggle {
+            padding: 6px 12px;
+            color: var(--board-ink) !important;
+            background: transparent !important;
+            border: 1px solid var(--board-border) !important;
+            border-radius: 9999px;
+            cursor: pointer;
+            font-size: 0.8rem;
+            font-weight: 600;
         }
 
         .app-header {
             margin-bottom: 24px;
             padding: 16px 24px;
-            background: rgba(255, 255, 255, 0.82);
-            border-bottom: 1px solid rgba(216, 208, 195, 0.9);
+            background: rgba(var(--board-card-rgb), 0.82);
+            border-bottom: 1px solid rgba(var(--board-ink-rgb), 0.1);
             backdrop-filter: blur(12px);
-            box-shadow: 0 8px 24px rgba(18, 48, 75, 0.05);
+            box-shadow: 0 8px 24px rgba(0, 0, 0, 0.05);
         }
 
         .app-header .text-primary,
         .app-header .text-primary i {
-            color: var(--brand-green) !important;
+            color: var(--brand-green-text) !important;
         }
 
         .user-badge {
             padding: 6px 14px;
-            color: #21475f;
-            background: #e6eef0;
+            color: var(--user-badge-ink);
+            background: var(--user-badge-bg);
             border-radius: 9999px;
             font-size: 0.85rem;
             font-weight: 500;
+            cursor: pointer;
+            transition: background 0.15s ease;
+        }
+
+        .user-badge:hover,
+        .user-badge:focus {
+            background: #d9e6ea;
+            outline: none;
         }
 
         .card {
@@ -73,7 +136,7 @@
             border: 1px solid var(--board-border);
             border-radius: 18px;
             box-shadow: var(--board-shadow);
-            background: rgba(255, 255, 255, 0.92);
+            background: rgba(var(--board-card-rgb), 0.92);
         }
 
         .kanban-board-shell {
@@ -96,7 +159,7 @@
             min-height: 0;
             padding: 16px;
             background: var(--board-todo);
-            border: 1px solid rgba(216, 208, 195, 0.7);
+            border: 1px solid rgba(var(--board-border-rgb), 0.7);
             border-radius: 16px;
         }
 
@@ -116,12 +179,12 @@
         }
 
         .kanban-col-content::-webkit-scrollbar-thumb {
-            background: rgba(18, 48, 75, 0.16);
+            background: rgba(var(--board-ink-rgb), 0.16);
             border-radius: 9999px;
         }
 
         .kanban-col-content::-webkit-scrollbar-thumb:hover {
-            background: rgba(18, 48, 75, 0.26);
+            background: rgba(var(--board-ink-rgb), 0.26);
         }
 
         .kanban-col-content-drag-over {
@@ -145,7 +208,7 @@
             min-width: 30px;
             padding: 0.35rem 0.5rem;
             border-radius: 9999px;
-            background: rgba(255, 255, 255, 0.7);
+            background: rgba(var(--board-card-rgb), 0.7);
             color: var(--board-ink);
             font-weight: 700;
         }
@@ -164,9 +227,9 @@
 
         .kanban-task-card {
             background: var(--board-card);
-            border: 1px solid rgba(216, 208, 195, 0.95) !important;
+            border: 1px solid rgba(var(--board-border-rgb), 0.95) !important;
             border-radius: 12px;
-            box-shadow: 0 1px 1px rgba(18, 48, 75, 0.06) !important;
+            box-shadow: 0 1px 1px rgba(var(--shadow-rgb), 0.06) !important;
             cursor: grab;
         }
 
@@ -176,6 +239,86 @@
 
         .kanban-task-dragging {
             opacity: 0.45;
+        }
+
+        .kanban-task-card-overdue {
+            border: 2px solid #c0392b !important;
+            background: #fff7f5;
+        }
+
+        .task-card-metadata {
+            display: flex;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 6px;
+        }
+
+        .task-priority-badge,
+        .task-due-date-badge {
+            display: inline-flex;
+            align-items: center;
+            min-height: 22px;
+            padding: 3px 8px;
+            border-radius: 9999px;
+            font-size: 0.7rem;
+            font-weight: 700;
+        }
+
+        .task-priority-low {
+            color: #216e39;
+            background: #dcf5e3;
+        }
+
+        .task-priority-medium {
+            color: #856404;
+            background: #fff3cd;
+        }
+
+        .task-priority-urgent {
+            color: #9d2f25;
+            background: #fbded9;
+        }
+
+        .task-due-date-badge {
+            color: #35566b;
+            background: #e6eef0;
+        }
+
+        .task-due-date-overdue {
+            color: #9d2f25;
+            background: #fbded9;
+        }
+
+        .task-assignee-avatar {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            width: 25px;
+            height: 25px;
+            color: #ffffff;
+            background: var(--brand-green);
+            border-radius: 50%;
+            font-size: 0.65rem;
+            font-weight: 700;
+        }
+
+        .kanban-board-controls {
+            display: grid;
+            grid-template-columns:
+                minmax(140px, 1fr)
+                minmax(160px, 1fr)
+                auto;
+            align-items: end;
+            gap: 14px;
+            background: rgba(246, 243, 236, 0.8);
+            border: 1px solid var(--board-border);
+            border-radius: 12px;
+        }
+
+        .task-form-metadata-row {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 12px;
         }
 
         .kanban-task-title {
@@ -188,19 +331,19 @@
 
         .kanban-task-description {
             margin-top: 6px;
-            color: rgba(18, 48, 75, 0.7);
+            color: rgba(var(--board-ink-rgb), 0.7);
             font-size: 0.84rem;
             line-height: 1.45;
         }
 
         .kanban-task-actions {
-            border-top: 1px solid rgba(216, 208, 195, 0.65);
+            border-top: 1px solid rgba(var(--board-border-rgb), 0.65);
         }
 
         .kanban-task-actions-label {
             display: inline-block;
             margin-bottom: 8px;
-            color: rgba(18, 48, 75, 0.65);
+            color: rgba(var(--board-ink-rgb), 0.65);
             font-size: 0.72rem;
             font-weight: 600;
             letter-spacing: 0.04em;
@@ -216,9 +359,9 @@
         .kanban-task-move {
             padding: 4px 10px !important;
             border-radius: 9999px !important;
-            border-color: rgba(18, 48, 75, 0.14) !important;
+            border-color: rgba(var(--board-ink-rgb), 0.14) !important;
             color: var(--board-ink) !important;
-            background: rgba(255, 255, 255, 0.84) !important;
+            background: rgba(var(--board-card-rgb), 0.84) !important;
             font-size: 0.7rem !important;
             font-weight: 600 !important;
             line-height: 1.2 !important;
@@ -226,8 +369,8 @@
         }
 
         .kanban-task-move:hover:not(:disabled) {
-            background: #ffffff !important;
-            border-color: rgba(18, 48, 75, 0.24) !important;
+            background: rgb(var(--board-card-rgb)) !important;
+            border-color: rgba(var(--board-ink-rgb), 0.24) !important;
         }
 
         .kanban-task-move:disabled {
@@ -243,8 +386,8 @@
             height: 28px;
             border: 1px solid rgba(195, 75, 62, 0.14) !important;
             border-radius: 9999px !important;
-            color: #c34b3e !important;
-            background: rgba(255, 248, 246, 0.95) !important;
+            color: var(--delete-ink) !important;
+            background: var(--delete-bg) !important;
             box-shadow: none !important;
         }
 
@@ -256,19 +399,19 @@
             height: 28px;
             border: 1px solid rgba(47, 111, 94, 0.18) !important;
             border-radius: 9999px !important;
-            color: var(--brand-green) !important;
-            background: rgba(244, 250, 248, 0.95) !important;
+            color: var(--brand-green-text) !important;
+            background: var(--edit-bg) !important;
             box-shadow: none !important;
         }
 
         .kanban-task-edit:hover {
-            background: rgba(227, 240, 236, 0.96) !important;
-            color: var(--brand-green-hover) !important;
+            background: var(--edit-hover-bg) !important;
+            color: var(--brand-green-text) !important;
         }
 
         .kanban-task-delete:hover {
-            background: #fff2ee !important;
-            color: #9d2f25 !important;
+            background: var(--delete-hover-bg) !important;
+            color: var(--delete-hover-ink) !important;
         }
 
         .kanban-task-card .small {
@@ -394,12 +537,12 @@
         }
 
         .projects-dropdown-title {
-            color: var(--brand-green);
+            color: var(--brand-green-text);
             letter-spacing: 0.06em;
         }
 
         .projects-refresh-button {
-            color: var(--brand-green) !important;
+            color: var(--brand-green-text) !important;
         }
 
         .projects-list {
@@ -415,7 +558,7 @@
             width: 100%;
             padding: 10px 12px;
             text-align: left;
-            background: #f4faf8;
+            background: var(--list-item-bg);
             border: 1px solid rgba(47, 111, 94, 0.14);
             border-radius: 12px;
             color: var(--board-ink);
@@ -424,9 +567,9 @@
 
         .project-list-item:hover,
         .project-list-item.active {
-            background: rgba(47, 111, 94, 0.09);
+            background: rgba(47, 111, 94, 0.16);
             border-color: rgba(47, 111, 94, 0.34);
-            box-shadow: 0 6px 18px rgba(18, 48, 75, 0.06);
+            box-shadow: 0 6px 18px rgba(var(--shadow-rgb), 0.06);
         }
 
         .project-list-item-name {
@@ -435,7 +578,7 @@
         }
 
         .project-list-item-description {
-            color: rgba(18, 48, 75, 0.68);
+            color: rgba(var(--board-ink-rgb), 0.68);
             font-size: 0.8rem;
             line-height: 1.35;
         }
@@ -448,19 +591,93 @@
         .project-popup-backdrop {
             position: fixed;
             inset: 0;
+            z-index: 1050;
             display: flex;
             align-items: center;
             justify-content: center;
             padding: 24px;
-            background: rgba(18, 48, 75, 0.22);
-            backdrop-filter: blur(4px);
-            z-index: 60;
+            overflow-y: auto;
+            background: rgba(15, 23, 42, 0.55);
         }
 
-        .project-popup-card {
-            width: min(420px, calc(100vw - 48px));
-            border-radius: 18px;
-            box-shadow: 0 22px 60px rgba(18, 48, 75, 0.2);
+        .project-popup-card.profile-popup-card {
+            width: min(1000px, calc(100vw - 48px));
+            max-width: 1000px;
+            max-height: calc(100vh - 48px);
+            margin: auto;
+            overflow-y: auto;
+            border-radius: 12px;
+        }
+
+        .profile-popup-header {
+            margin-bottom: 24px;
+        }
+
+        .profile-popup-grid {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 32px;
+        }
+
+        .profile-popup-footer {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 32px;
+            margin-top: 24px;
+            padding-top: 24px;
+            border-top: 1px solid #dee2e6;
+        }
+
+        .profile-popup-section {
+            min-width: 0;
+        }
+
+        .profile-popup-danger {
+            padding-left: 32px;
+            border-left: 1px solid #dee2e6;
+        }
+
+        [data-theme="dark"] .project-popup-card.profile-popup-card,
+        body.dark-mode .project-popup-card.profile-popup-card {
+            width: min(1000px, calc(100vw - 48px));
+            max-width: 1000px;
+            max-height: calc(100vh - 48px);
+        }
+
+        [data-theme="dark"] .profile-popup-footer,
+        body.dark-mode .profile-popup-footer {
+            border-top-color: #374151;
+        }
+
+        [data-theme="dark"] .profile-popup-danger,
+        body.dark-mode .profile-popup-danger {
+            border-left-color: #374151;
+        }
+
+        @media (max-width: 768px) {
+            .project-popup-backdrop {
+                align-items: flex-start;
+                padding: 12px;
+            }
+
+            .project-popup-card.profile-popup-card {
+                width: 100%;
+                max-width: none;
+                max-height: calc(100vh - 24px);
+            }
+
+            .profile-popup-grid,
+            .profile-popup-footer {
+                grid-template-columns: 1fr;
+                gap: 24px;
+            }
+
+            .profile-popup-danger {
+                padding-top: 24px;
+                padding-left: 0;
+                border-top: 1px solid #dee2e6;
+                border-left: 0;
+            }
         }
 
         .project-popup-actions {
@@ -489,7 +706,46 @@
         }
 
         .projects-main .mb-3.bg-light.rounded {
-            border: 1px solid rgba(216, 208, 195, 0.55);
+            border: 1px solid rgba(var(--board-border-rgb), 0.55);
+        }
+
+        :root[data-theme="dark"] .text-muted {
+            color: rgba(var(--board-ink-rgb), 0.65) !important;
+        }
+
+        :root[data-theme="dark"] .border {
+            border-color: rgba(var(--board-ink-rgb), 0.16) !important;
+        }
+
+        :root[data-theme="dark"] .bg-light {
+            background-color: var(--board-card) !important;
+        }
+
+        :root[data-theme="dark"] .alert-danger {
+            color: var(--delete-ink);
+            background-color: var(--delete-bg);
+            border-color: rgba(195, 75, 62, 0.3);
+        }
+
+        :root[data-theme="dark"] .form-control {
+            color: var(--board-ink);
+            background-color: var(--board-card);
+            border-color: var(--board-border);
+        }
+
+        :root[data-theme="dark"] .form-control:focus {
+            color: var(--board-ink);
+            background-color: var(--board-card);
+        }
+
+        :root[data-theme="dark"] .btn-outline-danger {
+            color: var(--delete-ink) !important;
+            border-color: var(--delete-ink) !important;
+        }
+
+        :root[data-theme="dark"] .btn-outline-danger:hover {
+            color: var(--board-paper) !important;
+            background-color: var(--delete-ink) !important;
         }
 
         .task-create-card {
@@ -585,6 +841,7 @@
                 width: 100%;
             }
         }
+    }
     </style>
 </head>
 
@@ -598,6 +855,7 @@
     <script src="js/config.js"></script>
     <script type="text/babel" src="js/common.js"></script>
     <script type="text/babel" src="js/auth-card.js"></script>
+    <script type="text/babel" src="js/profile-card.js"></script>
     <script type="text/babel" src="js/projects-board.js"></script>
     <script
         type="text/babel"

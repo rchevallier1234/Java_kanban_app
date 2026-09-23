@@ -1,4 +1,5 @@
 const projectService = require('../services/projectService');
+const logger = require('../logger');
 
 function getAuthenticatedUserId(req) {
     const userId = (req.auth && req.auth.userId) || (req.user && req.user.id);
@@ -22,7 +23,9 @@ function handleError(res, error, message) {
     if (
         error.code === 'INVALID_NAME' ||
         error.code === 'INVALID_DESCRIPTION' ||
-        error.code === 'INVALID_PROJECT_ID'
+        error.code === 'INVALID_PROJECT_ID' ||
+        error.code === 'INVALID_PRIORITY_FILTER' ||
+        error.code === 'INVALID_DUE_DATE_FILTER'
     ) {
         return res.status(400).json({
             error: error.message,
@@ -35,7 +38,7 @@ function handleError(res, error, message) {
         });
     }
 
-    console.error(message, error);
+    logger.error(message, { error });
 
     return res.status(500).json({
         error: message,
@@ -54,6 +57,10 @@ async function create(req, res) {
                 description,
             },
         );
+        logger.info('project created', {
+            projectId: project.id,
+            userId,
+        });
 
         return res.status(201).json(project);
     } catch (error) {
@@ -87,11 +94,14 @@ async function getById(req, res) {
     try {
         const userId = getAuthenticatedUserId(req);
         const { id } = req.params;
+        const { priority, due_date, dueDate } = req.query || {};
+        const filters = {};
+        if (priority) filters.priority = priority;
+        if (due_date || dueDate) filters.due_date = due_date || dueDate;
 
-        const project = await projectService.getProjectById(
-            userId,
-            id,
-        );
+        const project = Object.keys(filters).length > 0
+            ? await projectService.getProjectById(userId, id, filters)
+            : await projectService.getProjectById(userId, id);
 
         return res.status(200).json(project);
     } catch (error) {
