@@ -109,7 +109,8 @@ jobs:
             --name "${{ secrets.AZURE_VM_NAME }}" \
             --command-id 'RunShellScript' \
             --scripts \
-              "set -euo pipefail" \
+              "#!/bin/bash" \
+              "set -e" \
               "mkdir -p /opt/app" \
               "echo '$COMPOSE_B64' | base64 -d > /opt/app/docker-compose.yml" \
               "cd /opt/app" \
