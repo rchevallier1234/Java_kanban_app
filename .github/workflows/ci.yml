@@ -98,27 +98,26 @@ jobs:
           docker push ${{ secrets.ACR_NAME }}.azurecr.io/frontend:latest
 
       - name: Deploy via Run Command
-        uses: azure/CLI@v2
-        with:
-          inlineScript: |
-            set -euo pipefail
+        run: |
+          set -euo pipefail
 
-            COMPOSE_B64=$(base64 -w 0 docker-compose.yml)
-            ACR_TOKEN=$(az acr login --name "${{ secrets.ACR_NAME }}" --expose-token --query accessToken -o tsv)
+          COMPOSE_B64=$(base64 -w 0 docker-compose.yml)
+          ACR_TOKEN=$(az acr login --name "${{ secrets.ACR_NAME }}" --expose-token --query accessToken -o tsv)
 
-            az vm run-command invoke \
-              --resource-group "${{ secrets.AZURE_RESOURCE_GROUP }}" \
-              --name "${{ secrets.AZURE_VM_NAME }}" \
-              --command-id 'RunShellScript' \
-              --scripts \
-                "set -euo pipefail" \
-                "mkdir -p /opt/app" \
-                "echo '$COMPOSE_B64' | base64 -d > /opt/app/docker-compose.yml" \
-                "cd /opt/app" \
-                "echo '$ACR_TOKEN' | docker login ${{ secrets.ACR_NAME }}.azurecr.io -u 00000000-0000-0000-0000-000000000000 --password-stdin" \
-                "docker compose pull" \
-                "docker compose up -d --remove-orphans" \
-                "docker image prune -af --filter 'until=24h'"
+          az vm run-command invoke \
+            --resource-group "${{ secrets.AZURE_RESOURCE_GROUP }}" \
+            --name "${{ secrets.AZURE_VM_NAME }}" \
+            --command-id 'RunShellScript' \
+            --scripts \
+              "set -euo pipefail" \
+              "mkdir -p /opt/app" \
+              "echo '$COMPOSE_B64' | base64 -d > /opt/app/docker-compose.yml" \
+              "cd /opt/app" \
+              "echo '$ACR_TOKEN' | docker login ${{ secrets.ACR_NAME }}.azurecr.io -u 00000000-0000-0000-0000-000000000000 --password-stdin" \
+              "docker compose pull" \
+              "docker compose up -d --remove-orphans" \
+              "docker image prune -af --filter 'until=24h'"
+
       - name: Cleanup Azure CLI
         if: always()
         run: |
