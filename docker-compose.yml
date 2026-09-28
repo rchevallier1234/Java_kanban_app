@@ -2,6 +2,7 @@ services:
   frontend:
     build:
       context: ./frontend
+    image: legacyepitechacr13.azurecr.io/frontend:latest
     ports:
       - "3001:80"
     depends_on:
@@ -13,6 +14,7 @@ services:
   backend:
     build:
       context: ./backend
+    image: legacyepitechacr13.azurecr.io/backend:latest
     ports:
       - "3000:3000"
     environment:
