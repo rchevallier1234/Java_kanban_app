@@ -71,24 +71,14 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Setup Azure CLI (User Space)
+      - name: Setup Azure CLI (Ephemeral)
         run: |
           set -euo pipefail
-          VENV_PATH="$HOME/.azure-cli-venv"
+          VENV_PATH="$RUNNER_TEMP/azure-cli-venv"
 
-          if [ ! -f "$VENV_PATH/bin/az" ]; then
-            echo "Création de l'environnement virtuel sans pip système..."
-            rm -rf "$VENV_PATH"
-            python3 -m venv --without-pip "$VENV_PATH"
-
-            echo "Installation autonome de pip..."
-            curl -sS https://bootstrap.pypa.io/get-pip.py | "$VENV_PATH/bin/python3"
-
-            echo "Installation d'Azure CLI..."
-            "$VENV_PATH/bin/pip" install azure-cli
-          else
-            echo "Azure CLI est déjà présent dans $VENV_PATH."
-          fi
+          python3 -m venv --without-pip "$VENV_PATH"
+          curl -sS https://bootstrap.pypa.io/get-pip.py | "$VENV_PATH/bin/python3"
+          "$VENV_PATH/bin/pip" install --no-cache-dir azure-cli
 
           echo "$VENV_PATH/bin" >> $GITHUB_PATH
 
@@ -102,8 +92,10 @@ jobs:
       - name: Build and Push Images to ACR
         run: |
           az acr login --name ${{ secrets.ACR_NAME }}
-          docker compose build
-          docker compose push
+          docker build -t ${{ secrets.ACR_NAME }}.azurecr.io/backend:latest ./backend
+          docker build -t ${{ secrets.ACR_NAME }}.azurecr.io/frontend:latest ./frontend
+          docker push ${{ secrets.ACR_NAME }}.azurecr.io/backend:latest
+          docker push ${{ secrets.ACR_NAME }}.azurecr.io/frontend:latest
 
       - name: Deploy via Run Command
         uses: azure/CLI@v2
@@ -127,6 +119,10 @@ jobs:
                 "docker compose pull" \
                 "docker compose up -d --remove-orphans" \
                 "docker image prune -af --filter 'until=24h'"
+      - name: Cleanup Azure CLI
+        if: always()
+        run: |
+          rm -rf "$RUNNER_TEMP/azure-cli-venv"
 
   notify:
     name: Notify Failure (Discord)
