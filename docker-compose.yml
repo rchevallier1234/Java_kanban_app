@@ -44,6 +44,7 @@ services:
     restart: unless-stopped
 
   notifier:
+    image: legacyepitechacr13.azurecr.io/backend:latest
     build:
       context: ./backend
     command: ["node", "notifier.js"]

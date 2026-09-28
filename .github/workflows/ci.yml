@@ -116,7 +116,7 @@ jobs:
               "cd /opt/app" \
               "echo '$ACR_TOKEN' | docker login ${{ secrets.ACR_NAME }}.azurecr.io -u 00000000-0000-0000-0000-000000000000 --password-stdin" \
               "docker compose pull" \
-              "docker compose up -d --remove-orphans" \
+              "docker compose up -d --no-build --remove-orphans" \
               "docker image prune -af --filter 'until=24h'"
 
       - name: Cleanup Azure CLI
