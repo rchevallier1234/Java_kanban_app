@@ -473,7 +473,7 @@ function ProjectsView(props) {
             updateBody.dueDate = toApiDueDate(taskDueDate);
         }
 
-        apiFetch(`/api/tasks/${editingTask.id}`, {
+        apiFetch(`/tasks/${editingTask.id}`, {
             method: 'PATCH',
             headers: {
                 'Content-Type': 'application/json',
@@ -529,7 +529,7 @@ function ProjectsView(props) {
         setError(null);
 
         apiFetch(
-            `/api/tasks/${taskId}/status`,
+            `/tasks/${taskId}/status`,
             {
                 method: 'PATCH',
                 headers: {
@@ -672,7 +672,7 @@ function ProjectsView(props) {
     function handleDeleteTask(taskId) {
         setError(null);
 
-        apiFetch(`/api/tasks/${taskId}`, {
+        apiFetch(`/tasks/${taskId}`, {
             method: 'DELETE',
         })
             .then(function (res) {
@@ -758,7 +758,7 @@ function ProjectsView(props) {
 
         setError(null);
 
-        apiFetch(`/api/columns/${columnId}`, {
+        apiFetch(`/columns/${columnId}`, {
             method: 'PATCH',
             headers: {
                 'Content-Type': 'application/json',
@@ -802,7 +802,7 @@ function ProjectsView(props) {
     function handleDeleteColumn(columnId) {
         setError(null);
 
-        apiFetch(`/api/columns/${columnId}`, {
+        apiFetch(`/columns/${columnId}`, {
             method: 'DELETE',
         })
             .then(function (res) {
