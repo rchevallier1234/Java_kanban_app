@@ -101,7 +101,7 @@ jobs:
         run: |
           set -euo pipefail
 
-          BUNDLE_B64=$(tar -czf - docker-compose.yml observability | base64 -w 0)
+          BUNDLE_B64=$(tar -czf - docker-compose.yml observability certbot | base64 -w 0)
           ACR_TOKEN=$(az acr login --name "${{ secrets.ACR_NAME }}" --expose-token --query accessToken -o tsv)
 
           az vm run-command invoke \
@@ -112,6 +112,7 @@ jobs:
               "#!/bin/bash" \
               "set -e" \
               "mkdir -p /opt/app" \
+              "rm -rf /opt/app/certbot" \
               "echo '$BUNDLE_B64' | base64 -d | tar -xzf - -C /opt/app" \
               "cd /opt/app" \
               "echo '$ACR_TOKEN' | docker login ${{ secrets.ACR_NAME }}.azurecr.io -u 00000000-0000-0000-0000-000000000000 --password-stdin" \
