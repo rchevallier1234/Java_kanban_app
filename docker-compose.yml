@@ -4,22 +4,42 @@ services:
       context: ./frontend
     image: legacyepitechacr13.azurecr.io/frontend:latest
     ports:
-      - "3001:80"
+      - "80:80"
+      - "443:443"
+    environment:
+      DOMAIN: ${DOMAIN:-localhost}
+    volumes:
+      - certbot_www:/var/www/certbot
+      - nginx_ssl:/etc/nginx/ssl
     depends_on:
       - backend
+    restart: unless-stopped
+
+  certbot:
+    image: certbot/certbot:latest
+    entrypoint: ["/bin/sh", "/opt/certbot/run.sh"]
+    environment:
+      DOMAIN: ${DOMAIN:-localhost}
+      CERTBOT_EMAIL: ${CERTBOT_EMAIL:-}
+      CERTBOT_STAGING: ${CERTBOT_STAGING:-0}
+    volumes:
+      - ./certbot/run.sh:/opt/certbot/run.sh:ro,z
+      - certbot_www:/var/www/certbot
+      - letsencrypt:/etc/letsencrypt
+      - nginx_ssl:/etc/nginx/ssl
+    depends_on:
+      - frontend
     restart: unless-stopped
 
   backend:
     build:
       context: ./backend
     image: legacyepitechacr13.azurecr.io/backend:latest
-    ports:
-      - "3000:3000"
     environment:
       PORT: 3000
       NODE_ENV: production
       NODE_OPTIONS: --dns-result-order=ipv4first
-      FRONTEND_ORIGIN: http://localhost:3001
+      FRONTEND_ORIGIN: https://${DOMAIN:-localhost}
       JWT_SECRET: ${JWT_SECRET:-super-secret-jwt-key-for-dev}
       JWT_EXPIRES_IN: ${JWT_EXPIRES_IN:-1h}
       MYSQL_HOST: mysql
@@ -191,3 +211,6 @@ volumes:
   tempo_data:
   loki_data:
   grafana_data:
+  certbot_www:
+  letsencrypt:
+  nginx_ssl:
