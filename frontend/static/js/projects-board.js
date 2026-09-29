@@ -120,32 +120,32 @@ function TaskCard(props) {
                 <div className="d-flex justify-content-between align-items-start">
                 <div className="kanban-task-title">{task.title}</div>
                 <div className="d-flex align-items-center">
-                    <Button size="sm" variant="light" className="kanban-task-edit p-0" title="Modifier la tâche" onClick={function () { return props.onEdit(task); }}>
-                        <i className="fas fa-pen fa-xs"></i>
+                    <Button size="sm" variant="light" className="kanban-task-edit p-0" title="Modifier la tâche" aria-label={`Modifier la tâche : ${task.title}`} onClick={function () { return props.onEdit(task); }}>
+                        <i className="fas fa-pen fa-xs" aria-hidden="true"></i>
                     </Button>
-                    <Button size="sm" variant="light" className="kanban-task-delete p-0 ml-1" title="Supprimer la tâche" onClick={function () { return props.onDelete(task.id); }}>
-                        <i className="fas fa-trash-alt fa-xs"></i>
+                    <Button size="sm" variant="light" className="kanban-task-delete p-0 ml-1" title="Supprimer la tâche" aria-label={`Supprimer la tâche : ${task.title}`} onClick={function () { return props.onDelete(task.id); }}>
+                        <i className="fas fa-trash-alt fa-xs" aria-hidden="true"></i>
                     </Button>
                 </div>
             </div>
             <div className="task-card-metadata mt-2">
                 <span className={`task-priority-badge ${priority.className}`}>{priority.label}</span>
                 <span className={`task-due-date-badge ${overdue ? 'task-due-date-overdue' : ''}`}>
-                    <i className="far fa-calendar-alt mr-1"></i>{overdue ? 'En retard · ' : ''}{task.due_date || task.dueDate ? formatTaskDate(task.due_date || task.dueDate) : 'Sans échéance'}
+                    <i className="far fa-calendar-alt mr-1" aria-hidden="true"></i>{overdue ? 'En retard · ' : ''}{task.due_date || task.dueDate ? formatTaskDate(task.due_date || task.dueDate) : 'Sans échéance'}
                 </span>
                 {assignedTo ? (
                     <span className="task-assignee-badge" title={`Assignée à ${assignedTo}`}>
-                        <span className="task-assignee-avatar">{initials}</span>
+                        <span className="task-assignee-avatar" aria-label={`Assignée à ${assignedTo}`}>{initials}</span>
                     </span>
                 ) : null}
             </div>
             {task.description && <div className="kanban-task-description">{task.description}</div>}
             <div className="kanban-task-actions mt-2 pt-2">
-                <span className="kanban-task-actions-label">Déplacer</span>
-                <div className="kanban-task-actions-group">
+                <span className="kanban-task-actions-label" id={`task-${task.id}-move-label`}>Déplacer</span>
+                <div className="kanban-task-actions-group" aria-labelledby={`task-${task.id}-move-label`}>
                     {props.columns.map(function (targetColumn) {
                         return (
-                            <Button key={targetColumn.id} size="sm" variant={targetColumn.id === props.columnId ? 'secondary' : 'outline-secondary'} disabled={targetColumn.id === props.columnId} className="kanban-task-move" onClick={function () { return props.onMove(task.id, targetColumn.id); }}>
+                            <Button key={targetColumn.id} size="sm" variant={targetColumn.id === props.columnId ? 'secondary' : 'outline-secondary'} disabled={targetColumn.id === props.columnId} className="kanban-task-move" aria-label={`Déplacer vers ${targetColumn.name}`} onClick={function () { return props.onMove(task.id, targetColumn.id); }}>
                                 {targetColumn.name}
                             </Button>
                         );
@@ -1077,9 +1077,8 @@ function ProjectsView(props) {
                                     Ajouter une tâche
                                 </Button>
 
-                                <div className="mb-3"></div>
                                 <div className="kanban-board-controls mb-3 p-3">
-                                    <Form.Group className="mb-0">
+                                    <Form.Group className="mb-0" controlId="kanban-filter-priority">
                                         <Form.Label className="small font-weight-bold">
                                             Priorité
                                         </Form.Label>
@@ -1117,7 +1116,7 @@ function ProjectsView(props) {
                                         </Form.Control>
                                     </Form.Group>
 
-                                    <Form.Group className="mb-0">
+                                    <Form.Group className="mb-0" controlId="kanban-sort-order">
                                         <Form.Label className="small font-weight-bold">
                                             Trier par
                                         </Form.Label>
@@ -1188,7 +1187,7 @@ function ProjectsView(props) {
                                                         )}
 
                                                         <div className="kanban-col-title-actions">
-                                                            <Badge variant="secondary" className="mr-1">{(column.tasks || []).length}</Badge>
+                                                            <Badge variant="secondary" className="mr-1" aria-label={`${(column.tasks || []).length} tâches`}>{(column.tasks || []).length}</Badge>
                                                             {editingColumnId !== column.id && (
                                                                 <React.Fragment>
                                                                     <Button
@@ -1196,18 +1195,20 @@ function ProjectsView(props) {
                                                                         variant="light"
                                                                         className="kanban-col-action-btn"
                                                                         title="Renommer la colonne"
+                                                                        aria-label={`Renommer la colonne : ${column.name}`}
                                                                         onClick={function () { return startEditColumn(column); }}
                                                                     >
-                                                                        <i className="fas fa-pen fa-xs"></i>
+                                                                        <i className="fas fa-pen fa-xs" aria-hidden="true"></i>
                                                                     </Button>
                                                                     <Button
                                                                         size="sm"
                                                                         variant="light"
                                                                         className="kanban-col-action-btn kanban-col-delete"
                                                                         title="Supprimer la colonne"
+                                                                        aria-label={`Supprimer la colonne : ${column.name}`}
                                                                         onClick={function () { return handleDeleteColumn(column.id); }}
                                                                     >
-                                                                        <i className="fas fa-trash-alt fa-xs"></i>
+                                                                        <i className="fas fa-trash-alt fa-xs" aria-hidden="true"></i>
                                                                     </Button>
                                                                 </React.Fragment>
                                                             )}
@@ -1355,21 +1356,28 @@ function ProjectsView(props) {
 
             {showCreateTask && (
                 <div className="project-popup-backdrop" onClick={function () { return setShowCreateTask(false); }}>
-                    <Card className="project-popup-card p-4" onClick={function (e) { return e.stopPropagation(); }}>
+                    <Card
+                        className="project-popup-card p-4"
+                        role="dialog"
+                        aria-modal="true"
+                        aria-labelledby="create-task-modal-title"
+                        onClick={function (e) { return e.stopPropagation(); }}
+                    >
                         <div className="d-flex justify-content-between align-items-center mb-3">
-                            <h6 className="font-weight-bold m-0">Ajouter une tâche</h6>
+                            <h2 id="create-task-modal-title" className="h6 font-weight-bold m-0">Ajouter une tâche</h2>
                             <Button
                                 size="sm"
                                 variant="link"
                                 className="p-0 text-muted"
+                                aria-label="Fermer la boîte de dialogue d'ajout de tâche"
                                 onClick={function () { return setShowCreateTask(false); }}
                             >
-                                <i className="fas fa-times"></i>
+                                <i className="fas fa-times" aria-hidden="true"></i>
                             </Button>
                         </div>
 
                         <Form onSubmit={handleCreateTask}>
-                            <Form.Group className="mb-3">
+                            <Form.Group className="mb-3" controlId="create-task-title">
                                 <Form.Label className="small font-weight-bold">Titre de la tâche</Form.Label>
                                 <Form.Control
                                     type="text"
@@ -1379,7 +1387,7 @@ function ProjectsView(props) {
                                     onChange={function (e) { return setTaskTitle(e.target.value); }}
                                 />
                             </Form.Group>
-                            <Form.Group className="mb-3">
+                            <Form.Group className="mb-3" controlId="create-task-description">
                                 <Form.Label className="small font-weight-bold">Description</Form.Label>
                                 <Form.Control
                                     as="textarea"
@@ -1389,7 +1397,7 @@ function ProjectsView(props) {
                                     onChange={function (e) { return setTaskDescription(e.target.value); }}
                                 />
                             </Form.Group>
-                            <Form.Group className="mb-3">
+                            <Form.Group className="mb-3" controlId="create-task-column">
                                 <Form.Label className="small font-weight-bold">Colonne</Form.Label>
                                 <Form.Control
                                     as="select"
@@ -1403,19 +1411,19 @@ function ProjectsView(props) {
                                 </Form.Control>
                             </Form.Group>
                             <div className="task-form-metadata-row">
-                                <Form.Group className="mb-3">
+                                <Form.Group className="mb-3" controlId="create-task-priority">
                                     <Form.Label className="small font-weight-bold">Priorité</Form.Label>
                                     <Form.Control as="select" value={taskPriority} onChange={function (e) { return setTaskPriority(e.target.value); }}>
                                         {PRIORITY_OPTIONS.map(function (option) { return <option key={option.value} value={option.value}>{option.label}</option>; })}
                                         <option value="HIGH">Haute</option>
                                     </Form.Control>
                                 </Form.Group>
-                                <Form.Group className="mb-3">
+                                <Form.Group className="mb-3" controlId="create-task-duedate">
                                     <Form.Label className="small font-weight-bold">Date d'échéance</Form.Label>
                                     <Form.Control type="date" value={taskDueDate} onChange={function (e) { return setTaskDueDate(e.target.value); }} />
                                 </Form.Group>
                             </div>
-                            <Form.Group className="mb-3">
+                            <Form.Group className="mb-3" controlId="create-task-assignee">
                                 <Form.Label className="small font-weight-bold">Assignée à</Form.Label>
                                 <Form.Control as="select" value={taskAssignee} onChange={function (e) { return setTaskAssignee(e.target.value); }}>
                                     <option value="">Non assignée</option>
@@ -1437,21 +1445,28 @@ function ProjectsView(props) {
 
             {editingTask && (
                 <div className="project-popup-backdrop" onClick={function () { return setEditingTask(null); }}>
-                    <Card className="project-popup-card p-4" onClick={function (e) { return e.stopPropagation(); }}>
+                    <Card
+                        className="project-popup-card p-4"
+                        role="dialog"
+                        aria-modal="true"
+                        aria-labelledby="edit-task-modal-title"
+                        onClick={function (e) { return e.stopPropagation(); }}
+                    >
                         <div className="d-flex justify-content-between align-items-center mb-3">
-                            <h6 className="font-weight-bold m-0">Modifier la tâche</h6>
+                            <h2 id="edit-task-modal-title" className="h6 font-weight-bold m-0">Modifier la tâche</h2>
                             <Button
                                 size="sm"
                                 variant="link"
                                 className="p-0 text-muted"
+                                aria-label="Fermer la boîte de dialogue de modification de tâche"
                                 onClick={function () { return setEditingTask(null); }}
                             >
-                                <i className="fas fa-times"></i>
+                                <i className="fas fa-times" aria-hidden="true"></i>
                             </Button>
                         </div>
 
                         <Form onSubmit={handleUpdateTask}>
-                            <Form.Group className="mb-3">
+                            <Form.Group className="mb-3" controlId="edit-task-title">
                                 <Form.Label className="small font-weight-bold">Titre de la tâche</Form.Label>
                                 <Form.Control
                                     type="text"
@@ -1461,7 +1476,7 @@ function ProjectsView(props) {
                                     onChange={function (e) { return setTaskTitle(e.target.value); }}
                                 />
                             </Form.Group>
-                            <Form.Group className="mb-3">
+                            <Form.Group className="mb-3" controlId="edit-task-description">
                                 <Form.Label className="small font-weight-bold">Description</Form.Label>
                                 <Form.Control
                                     as="textarea"
@@ -1472,19 +1487,19 @@ function ProjectsView(props) {
                                 />
                             </Form.Group>
                             <div className="task-form-metadata-row">
-                                <Form.Group className="mb-3">
+                                <Form.Group className="mb-3" controlId="edit-task-priority">
                                     <Form.Label className="small font-weight-bold">Priorité</Form.Label>
                                     <Form.Control as="select" value={taskPriority} onChange={function (e) { return setTaskPriority(e.target.value); }}>
                                         {PRIORITY_OPTIONS.map(function (option) { return <option key={option.value} value={option.value}>{option.label}</option>; })}
                                         <option value="HIGH">Haute</option>
                                     </Form.Control>
                                 </Form.Group>
-                                <Form.Group className="mb-3">
+                                <Form.Group className="mb-3" controlId="edit-task-duedate">
                                     <Form.Label className="small font-weight-bold">Date d'échéance</Form.Label>
                                     <Form.Control type="date" value={taskDueDate} onChange={function (e) { return setTaskDueDate(e.target.value); }} />
                                 </Form.Group>
                             </div>
-                            <Form.Group className="mb-3">
+                            <Form.Group className="mb-3" controlId="edit-task-assignee">
                                 <Form.Label className="small font-weight-bold">Assignée à</Form.Label>
                                 <Form.Control as="select" value={taskAssignee} onChange={function (e) { return setTaskAssignee(e.target.value); }}>
                                     <option value="">Non assignée</option>
@@ -1506,21 +1521,28 @@ function ProjectsView(props) {
 
             {showCreateProject && (
                 <div className="project-popup-backdrop" onClick={function () { return setShowCreateProject(false); }}>
-                    <Card className="project-popup-card p-4" onClick={function (e) { return e.stopPropagation(); }}>
+                    <Card
+                        className="project-popup-card p-4"
+                        role="dialog"
+                        aria-modal="true"
+                        aria-labelledby="create-project-modal-title"
+                        onClick={function (e) { return e.stopPropagation(); }}
+                    >
                         <div className="d-flex justify-content-between align-items-center mb-3">
-                            <h6 className="font-weight-bold m-0">Créer un espace</h6>
+                            <h2 id="create-project-modal-title" className="h6 font-weight-bold m-0">Créer un espace</h2>
                             <Button
                                 size="sm"
                                 variant="link"
                                 className="p-0 text-muted"
+                                aria-label="Fermer la boîte de dialogue de création d'espace"
                                 onClick={function () { return setShowCreateProject(false); }}
                             >
-                                <i className="fas fa-times"></i>
+                                <i className="fas fa-times" aria-hidden="true"></i>
                             </Button>
                         </div>
 
                         <Form onSubmit={handleCreateProject}>
-                            <Form.Group className="mb-3">
+                            <Form.Group className="mb-3" controlId="create-project-name">
                                 <Form.Label className="small font-weight-bold">Nom du projet</Form.Label>
                                 <Form.Control
                                     type="text"
@@ -1530,7 +1552,7 @@ function ProjectsView(props) {
                                     onChange={function (e) { return setName(e.target.value); }}
                                 />
                             </Form.Group>
-                            <Form.Group className="mb-3">
+                            <Form.Group className="mb-3" controlId="create-project-description">
                                 <Form.Label className="small font-weight-bold">Description</Form.Label>
                                 <Form.Control
                                     as="textarea"

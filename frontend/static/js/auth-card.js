@@ -98,9 +98,9 @@ function AuthCard(props) {
 
             {error && <Alert variant="danger" className="py-2 small">{error}</Alert>}
 
-            <Form onSubmit={handleSubmit}>
-                <Form.Group className="mb-2">
-                    <Form.Label className="small font-weight-bold">Email</Form.Label>
+            <Form onSubmit={handleSubmit} noValidate>
+                <Form.Group className="mb-2" controlId="auth-card-email">
+                    <Form.Label className="small font-weight-bold">Adresse e-mail</Form.Label>
                     <Form.Control
                         type="email"
                         required
@@ -109,7 +109,7 @@ function AuthCard(props) {
                         onChange={function (e) { return setEmail(e.target.value); }}
                     />
                 </Form.Group>
-                <Form.Group className="mb-3">
+                <Form.Group className="mb-3" controlId="auth-card-password">
                     <Form.Label className="small font-weight-bold">Mot de passe</Form.Label>
                     <Form.Control
                         type="password"

@@ -207,12 +207,12 @@ function App() {
 
     return (
         <div>
-            <header className="app-header d-flex justify-content-between align-items-center">
+            <header className="app-header d-flex justify-content-between align-items-center" role="banner">
                 <div>
-                    <h4 className="m-0 font-weight-bold text-primary">
-                        <i className="fas fa-columns mr-2"></i>
+                    <h1 className="h4 m-0 font-weight-bold text-primary">
+                        <i className="fas fa-columns mr-2" aria-hidden="true"></i>
                         Kanban Projects
-                    </h4>
+                    </h1>
                 </div>
 
                 <div className="d-flex align-items-center">
@@ -220,36 +220,33 @@ function App() {
                         id="theme-toggle"
                         type="button"
                         className="theme-toggle mr-3"
-                        aria-label="Changer de thème"
+                        aria-label="Basculer entre le mode clair et le mode sombre"
                     ></button>
 
                     {userId ? (
                         <div className="d-flex align-items-center">
-                            <span
-                                className="user-badge mr-3"
-                                role="button"
-                                tabIndex={0}
-                                title="Modifier mon profil"
+                            <button
+                                type="button"
+                                className="user-badge mr-3 border-0"
+                                aria-label="Ouvrir les paramètres du profil"
                                 onClick={function () {
                                     setShowProfileModal(true);
                                 }}
-                                onKeyDown={
-                                    handleProfileKeyDown
-                                }
                             >
-                                <i className="fas fa-user mr-1"></i>
+                                <i className="fas fa-user mr-1" aria-hidden="true"></i>
 
                                 {userDisplayName ||
                                     userEmail ||
                                     userId.slice(0, 8)}
-                            </span>
+                            </button>
 
                             <Button
                                 size="sm"
                                 variant="outline-danger"
+                                aria-label="Se déconnecter"
                                 onClick={handleLogout}
                             >
-                                <i className="fas fa-sign-out-alt mr-1"></i>
+                                <i className="fas fa-sign-out-alt mr-1" aria-hidden="true"></i>
                                 Déconnexion
                             </Button>
                         </div>
@@ -261,24 +258,32 @@ function App() {
                 </div>
             </header>
 
-            <Container fluid className="px-4">
-                {!userId ? (
-                    <Row className="justify-content-center mt-4">
-                        <Col md={5}>
-                            <AuthCard
-                                onAuthenticated={
-                                    handleUserAuthenticated
-                                }
-                            />
-                        </Col>
-                    </Row>
-                ) : (
-                    <ProjectsView
-                        userId={userId}
-                        currentUser={currentUser}
-                    />
-                )}
-            </Container>
+            <main id="main-content">
+                <Container fluid className="px-4">
+                    {!userId ? (
+                        <Row className="justify-content-center mt-4">
+                            <Col md={5}>
+                                <AuthCard
+                                    onAuthenticated={
+                                        handleUserAuthenticated
+                                    }
+                                />
+                            </Col>
+                        </Row>
+                    ) : (
+                        <ProjectsView
+                            userId={userId}
+                            currentUser={currentUser}
+                        />
+                    )}
+                </Container>
+            </main>
+
+            <footer className="text-center py-3 text-muted small" role="contentinfo">
+                <a href="/accessibilite.html" className="text-muted">
+                    Accessibilité : partiellement conforme (RGAA 4.1)
+                </a>
+            </footer>
 
             {showProfileModal && (
                 <ProfileModal

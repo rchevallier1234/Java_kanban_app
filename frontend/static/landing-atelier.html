@@ -64,6 +64,29 @@
             box-sizing: border-box;
         }
 
+        :focus-visible {
+            outline: 3px solid var(--sapin);
+            outline-offset: 2px;
+        }
+
+        .skip-link {
+            position: absolute;
+            top: -50px;
+            left: 16px;
+            z-index: 1000;
+            padding: 10px 16px;
+            background: var(--sapin);
+            color: #ffffff;
+            font-weight: 600;
+            border-radius: 6px;
+            text-decoration: none;
+            transition: top 0.15s ease;
+        }
+
+        .skip-link:focus {
+            top: 16px;
+        }
+
         html {
             scroll-behavior: smooth;
         }
@@ -257,8 +280,8 @@
             border-radius: 10px;
         }
 
-        .column h4 {
-            margin-bottom: 12px;
+        .column h3.col-title {
+            margin: 0 0 12px;
             font-family: "Public Sans", sans-serif;
             font-size: 14px;
             font-weight: 600;
@@ -332,6 +355,31 @@
             padding: 14px 24px;
         }
 
+        .column h3.col-title {
+            margin: 0 0 12px;
+            font-family: "Public Sans", sans-serif;
+            font-size: 14px;
+            font-weight: 600;
+        }
+
+        .site-footer {
+            padding: 24px 0;
+            background: #15222e;
+            color: #b5c2cf;
+            font-size: 14px;
+            text-align: center;
+            border-top: 1px solid rgba(255, 255, 255, 0.1);
+        }
+
+        .site-footer a {
+            color: #ffffff;
+            text-decoration: underline;
+        }
+
+        .site-footer a:hover {
+            color: var(--sapin-text);
+        }
+
         @media (max-width: 860px) {
             .nav-links {
                 display: none;
@@ -350,13 +398,15 @@
 </head>
 
 <body>
-    <header class="nav">
+    <a href="#main-content" class="skip-link">Aller au contenu principal</a>
+
+    <header class="nav" role="banner">
         <div class="wrap">
             <a class="logo" href="/index.html">
                 Atelier
             </a>
 
-            <nav class="nav-links">
+            <nav class="nav-links" aria-label="Navigation principale">
                 <a href="#fonctionnalites">
                     Fonctionnalités
                 </a>
@@ -374,6 +424,7 @@
                 id="theme-toggle"
                 type="button"
                 class="theme-toggle"
+                aria-label="Basculer entre le mode clair et le mode sombre"
             ></button>
 
             <a
@@ -385,8 +436,8 @@
         </div>
     </header>
 
-    <main>
-        <section class="hero">
+    <main id="main-content">
+        <section class="hero" aria-label="Présentation">
             <div class="wrap">
                 <h1>
                     Organisez vos projets sans perdre le fil
@@ -416,6 +467,7 @@
         <section
             id="fonctionnalites"
             class="features"
+            aria-label="Fonctionnalités clés"
         >
             <div class="wrap">
                 <div class="features-grid">
@@ -446,13 +498,13 @@
             </div>
         </section>
 
-        <section id="demo" class="kanban">
+        <section id="demo" class="kanban" aria-label="Démonstration du tableau Kanban">
             <div class="wrap">
                 <h2>Un board qui reste lisible</h2>
 
                 <div class="kanban-row">
                     <div class="column col-todo">
-                        <h4>À faire</h4>
+                        <h3 class="col-title">À faire</h3>
 
                         <div class="task">
                             <span class="badge badge-moyenne">
@@ -470,7 +522,7 @@
                     </div>
 
                     <div class="column col-doing">
-                        <h4>En cours</h4>
+                        <h3 class="col-title">En cours</h3>
 
                         <div class="task">
                             <span class="badge badge-haute">
@@ -488,7 +540,7 @@
                     </div>
 
                     <div class="column col-done">
-                        <h4>Terminé</h4>
+                        <h3 class="col-title">Terminé</h3>
 
                         <div class="task">
                             <span class="badge badge-moyenne">
@@ -502,7 +554,7 @@
         </section>
     </main>
 
-    <section class="footer-cta">
+    <section class="footer-cta" aria-label="Commencer maintenant">
         <div class="wrap">
             <h2>
                 Prêt à remettre de l'ordre dans vos projets ?
@@ -516,6 +568,15 @@
             </a>
         </div>
     </section>
+
+    <footer class="site-footer" role="contentinfo">
+        <div class="wrap">
+            <p>
+                © 2026 Atelier.
+                <a href="/accessibilite.html">Accessibilité : partiellement conforme (RGAA 4.1)</a>
+            </p>
+        </div>
+    </footer>
 
     <script>
         initThemeToggle('theme-toggle');

@@ -397,22 +397,26 @@ function ProfileModal(props) {
         >
             <Card
                 className="project-popup-card profile-popup-card p-4"
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby="profile-modal-title"
                 onClick={function (event) {
                     event.stopPropagation();
                 }}
             >
                 <div className="profile-popup-header d-flex justify-content-between align-items-center">
-                    <h6 className="font-weight-bold m-0">
+                    <h2 id="profile-modal-title" className="h6 font-weight-bold m-0">
                         Mon profil
-                    </h6>
+                    </h2>
 
                     <Button
                         size="sm"
                         variant="link"
                         className="p-0 text-muted"
+                        aria-label="Fermer le profil"
                         onClick={onClose}
                     >
-                        <i className="fas fa-times"></i>
+                        <i className="fas fa-times" aria-hidden="true"></i>
                     </Button>
                 </div>
 
@@ -420,6 +424,7 @@ function ProfileModal(props) {
                     <Alert
                         variant="danger"
                         className="py-2 small"
+                        role="alert"
                     >
                         {error}
                     </Alert>
@@ -429,6 +434,7 @@ function ProfileModal(props) {
                     <Alert
                         variant="success"
                         className="py-2 small"
+                        role="alert"
                     >
                         {success}
                     </Alert>
@@ -465,7 +471,7 @@ function ProfileModal(props) {
                                         Informations du profil
                                     </h6>
 
-                                    <Form.Group className="mb-3">
+                                    <Form.Group className="mb-3" controlId="profile-display-name">
                                         <Form.Label className="small font-weight-bold">
                                             Nom affiché
                                         </Form.Label>
@@ -483,7 +489,7 @@ function ProfileModal(props) {
                                         />
                                     </Form.Group>
 
-                                    <Form.Group className="mb-3">
+                                    <Form.Group className="mb-3" controlId="profile-email">
                                         <Form.Label className="small font-weight-bold">
                                             Adresse e-mail
                                         </Form.Label>
@@ -522,7 +528,7 @@ function ProfileModal(props) {
                                         Modifier le mot de passe
                                     </h6>
 
-                                    <Form.Group className="mb-3">
+                                    <Form.Group className="mb-3" controlId="profile-current-password">
                                         <Form.Label className="small font-weight-bold">
                                             Mot de passe actuel
                                         </Form.Label>
@@ -539,7 +545,7 @@ function ProfileModal(props) {
                                         />
                                     </Form.Group>
 
-                                    <Form.Group className="mb-3">
+                                    <Form.Group className="mb-3" controlId="profile-new-password">
                                         <Form.Label className="small font-weight-bold">
                                             Nouveau mot de passe
                                         </Form.Label>
@@ -557,7 +563,7 @@ function ProfileModal(props) {
                                         />
                                     </Form.Group>
 
-                                    <Form.Group className="mb-3">
+                                    <Form.Group className="mb-3" controlId="profile-confirm-password">
                                         <Form.Label className="small font-weight-bold">
                                             Confirmer le mot de passe
                                         </Form.Label>
@@ -619,7 +625,7 @@ function ProfileModal(props) {
                                     Cette action est définitive.
                                 </p>
 
-                                <Form.Group className="mb-3">
+                                <Form.Group className="mb-3" controlId="profile-delete-password">
                                     <Form.Label className="small font-weight-bold">
                                         Mot de passe
                                     </Form.Label>

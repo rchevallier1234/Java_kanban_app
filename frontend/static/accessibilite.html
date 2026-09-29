@@ -1,0 +1,244 @@
+<!doctype html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Déclaration d'accessibilité — Atelier</title>
+    <script src="/js/theme.js"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,wght@0,600;0,700&family=Public+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --ink: #1c2b3a;
+            --paper: #f6f5f1;
+            --surface: #ffffff;
+            --sapin: #2f6f5e;
+            --sapin-dark: #24594b;
+            --sapin-text: #2f6f5e;
+            --sable: #ddd9cf;
+            --gray: #6b7785;
+            --focus-ring: #2f6f5e;
+        }
+
+        :root[data-theme="dark"] {
+            --ink: #e9e6df;
+            --paper: #12181f;
+            --surface: #1b222a;
+            --sapin: #357d66;
+            --sapin-dark: #2c6a55;
+            --sapin-text: #57c39d;
+            --sable: #31404d;
+            --gray: #a9b2bb;
+            --focus-ring: #57c39d;
+        }
+
+        * {
+            box-sizing: border-box;
+        }
+
+        body {
+            margin: 0;
+            color: var(--ink);
+            background: var(--paper);
+            font-family: "Public Sans", sans-serif;
+            line-height: 1.6;
+        }
+
+        :focus-visible {
+            outline: 3px solid var(--focus-ring);
+            outline-offset: 2px;
+        }
+
+        .skip-link {
+            position: absolute;
+            top: -50px;
+            left: 16px;
+            z-index: 1000;
+            padding: 10px 16px;
+            background: var(--sapin);
+            color: #ffffff;
+            font-weight: 600;
+            border-radius: 6px;
+            text-decoration: none;
+            transition: top 0.15s ease;
+        }
+
+        .skip-link:focus {
+            top: 16px;
+        }
+
+        .wrap {
+            max-width: 860px;
+            margin: 0 auto;
+            padding: 32px 24px 64px;
+        }
+
+        header.header-nav {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding-bottom: 24px;
+            border-bottom: 1px solid var(--sable);
+            margin-bottom: 32px;
+        }
+
+        .logo {
+            font-family: "Fraunces", serif;
+            font-size: 20px;
+            font-weight: 600;
+            color: var(--ink);
+            text-decoration: none;
+        }
+
+        .theme-toggle {
+            padding: 8px 14px;
+            color: var(--ink);
+            background: transparent;
+            border: 1px solid var(--sable);
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 13px;
+            font-weight: 600;
+        }
+
+        h1, h2, h3 {
+            font-family: "Fraunces", serif;
+            color: var(--ink);
+            line-height: 1.25;
+        }
+
+        h1 {
+            font-size: 32px;
+            margin-bottom: 16px;
+        }
+
+        h2 {
+            font-size: 22px;
+            margin-top: 36px;
+            margin-bottom: 12px;
+            border-bottom: 1px solid var(--sable);
+            padding-bottom: 8px;
+        }
+
+        h3 {
+            font-size: 18px;
+            margin-top: 24px;
+            margin-bottom: 8px;
+        }
+
+        p, ul {
+            margin: 0 0 16px;
+            color: var(--ink);
+        }
+
+        ul {
+            padding-left: 24px;
+        }
+
+        li {
+            margin-bottom: 6px;
+        }
+
+        a {
+            color: var(--sapin-text);
+            text-decoration: underline;
+        }
+
+        a:hover {
+            color: var(--sapin-dark);
+        }
+
+        .status-badge {
+            display: inline-block;
+            padding: 6px 14px;
+            background: rgba(47, 111, 94, 0.12);
+            color: var(--sapin-text);
+            font-weight: 700;
+            border-radius: 9999px;
+            font-size: 14px;
+            margin-bottom: 20px;
+        }
+
+        .back-link {
+            display: inline-block;
+            margin-top: 32px;
+            font-weight: 600;
+        }
+
+        footer {
+            margin-top: 64px;
+            padding-top: 24px;
+            border-top: 1px solid var(--sable);
+            font-size: 14px;
+            color: var(--gray);
+            text-align: center;
+        }
+    </style>
+</head>
+<body>
+    <a href="#main-content" class="skip-link">Aller au contenu principal</a>
+
+    <div class="wrap">
+        <header class="header-nav">
+            <a href="/index.html" class="logo">Atelier</a>
+            <button
+                id="theme-toggle"
+                type="button"
+                class="theme-toggle"
+                aria-label="Basculer entre le mode clair et le mode sombre"
+            ></button>
+        </header>
+
+        <main id="main-content">
+            <h1>Déclaration d'accessibilité RGAA</h1>
+            <div class="status-badge">État de conformité : Partiellement conforme au RGAA 4.1</div>
+
+            <p>
+                L'équipe <strong>Atelier</strong> s'engage à rendre sa plateforme de gestion de projet accessible conformément à l'article 47 de la loi n° 2005-102 du 11 février 2005 et au Référentiel Général d'Amélioration de l'Accessibilité (RGAA version 4.1).
+            </p>
+
+            <h2>1. Démarche et principes généraux</h2>
+            <p>
+                Le site a été développé en intégrant les principes fondamentaux de l'accessibilité numérique (POUR : Perceptible, Utilisable, Compréhensible, Robuste) :
+            </p>
+            <ul>
+                <li>Navigation intégrale possible au clavier sans blocage de focus (pièges au clavier évités).</li>
+                <li>Indicateur de focus visible et contrasté sur tous les éléments interactifs.</li>
+                <li>Présence de liens d'évitement (« Aller au contenu principal »).</li>
+                <li>Titres structurés hiérarchiquement (du niveau <code>&lt;h1&gt;</code> au <code>&lt;h3&gt;</code> sans omission de palier).</li>
+                <li>Champs de formulaire étiquetés de façon explicite (labels liés par <code>id</code>/<code>for</code>, indications des erreurs).</li>
+                <li>Support du mode sombre respectant les critères de contraste textuels (WCAG AA).</li>
+            </ul>
+
+            <h2>2. Technologies d'assistance et environnement de test</h2>
+            <p>Les vérifications ont été réalisées au moyen des outils et navigateurs suivants :</p>
+            <ul>
+                <li>Navigateurs : Google Chrome, Mozilla Firefox</li>
+                <li>Outils d'évaluation : axe DevTools, WAVE Accessibility Tool, Lighthouse Accessibility Audit</li>
+                <li>Contrôle manuel : navigation au clavier (Tab, Shift+Tab, Entrée, Échap) et émulation de lecteur d'écran</li>
+            </ul>
+
+            <h2>3. Améliorations continues et retours</h2>
+            <p>
+                Si vous rencontrez un défaut d'accessibilité vous empêchant d'accéder à un contenu ou à une fonctionnalité, vous pouvez contacter notre équipe afin qu'une alternative vous soit proposée :
+            </p>
+            <ul>
+                <li>Email : <a href="mailto:contact@atelier-app.local">contact@atelier-app.local</a></li>
+            </ul>
+
+            <p>
+                <a href="/index.html" class="back-link">← Revenir à l'accueil</a>
+            </p>
+        </main>
+
+        <footer>
+            <p>© 2026 Atelier. Tous droits réservés. Conformité RGAA 4.1 en cours d'amélioration continue.</p>
+        </footer>
+    </div>
+
+    <script>
+        initThemeToggle('theme-toggle');
+    </script>
+</body>
+</html>

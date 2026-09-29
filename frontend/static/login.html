@@ -39,12 +39,37 @@
             box-sizing: border-box;
         }
 
+        :focus-visible {
+            outline: 3px solid var(--sapin);
+            outline-offset: 2px;
+        }
+
+        .skip-link {
+            position: absolute;
+            top: -50px;
+            left: 16px;
+            z-index: 1000;
+            padding: 10px 16px;
+            background: var(--sapin);
+            color: #ffffff;
+            font-weight: 600;
+            border-radius: 6px;
+            text-decoration: none;
+            transition: top 0.15s ease;
+        }
+
+        .skip-link:focus {
+            top: 16px;
+        }
+
         body {
             display: flex;
+            flex-direction: column;
             align-items: center;
             justify-content: center;
             min-height: 100vh;
             margin: 0;
+            padding: 24px;
             color: var(--ink);
             background: var(--paper);
             font-family: system-ui, sans-serif;
@@ -72,7 +97,7 @@
         .card {
             width: 100%;
             max-width: 360px;
-            margin: 24px;
+            margin: 0;
             padding: 32px;
             background: var(--surface);
             border: 1px solid var(--sable);
@@ -118,7 +143,7 @@
 
         input:focus {
             border-color: var(--sapin);
-            outline: none;
+            outline: 2px solid var(--sapin);
             box-shadow: 0 0 0 3px rgba(47, 111, 94, 0.15);
         }
 
@@ -148,6 +173,7 @@
             margin-top: 12px;
             color: var(--danger);
             font-size: 13px;
+            font-weight: 500;
         }
 
         .footer-link {
@@ -166,24 +192,39 @@
         .footer-link a:hover {
             text-decoration: underline;
         }
+
+        .page-footer {
+            margin-top: 24px;
+            font-size: 12px;
+            color: var(--gray);
+            text-align: center;
+        }
+
+        .page-footer a {
+            color: var(--sapin-text);
+            text-decoration: underline;
+        }
     </style>
 </head>
 
 <body>
+    <a href="#main-content" class="skip-link">Aller au contenu principal</a>
+
     <button
         id="theme-toggle"
         type="button"
         class="theme-toggle"
+        aria-label="Basculer entre le mode clair et le mode sombre"
     ></button>
 
-    <div class="card">
+    <main id="main-content" class="card" role="main">
         <a class="logo" href="/index.html">
             Atelier
         </a>
 
         <h1>Connexion</h1>
 
-        <form id="login-form">
+        <form id="login-form" novalidate>
             <div>
                 <label for="email">
                     Adresse e-mail
@@ -194,6 +235,7 @@
                     id="email"
                     name="email"
                     autocomplete="email"
+                    aria-describedby="banner"
                     required
                 >
             </div>
@@ -208,6 +250,7 @@
                     id="password"
                     name="password"
                     autocomplete="current-password"
+                    aria-describedby="banner"
                     required
                 >
             </div>
@@ -216,7 +259,7 @@
                 Se connecter
             </button>
 
-            <p id="banner"></p>
+            <p id="banner" role="alert" aria-live="assertive"></p>
         </form>
 
         <p class="footer-link">
@@ -225,7 +268,13 @@
                 Créer un compte
             </a>
         </p>
-    </div>
+    </main>
+
+    <footer class="page-footer" role="contentinfo">
+        <p>
+            <a href="/accessibilite.html">Accessibilité : partiellement conforme (RGAA 4.1)</a>
+        </p>
+    </footer>
 
     <script src="/js/config.js"></script>
 
