@@ -62,8 +62,8 @@ jobs:
   deploy:
     name: Deploy to Azure VM
     runs-on: self-hosted
-    #needs: [lint, test, security]
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/ci/deploy'
+    needs: [lint, test, security]
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     timeout-minutes: 15
     permissions:
       id-token: write
