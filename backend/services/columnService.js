@@ -220,7 +220,7 @@ async function deleteColumn(userId, columnId, { moveToColumnId = null, cascade =
     }
 
     await repo.deleteColumn(columnId);
-    return true;
+    return column;
 }
 
 module.exports = {

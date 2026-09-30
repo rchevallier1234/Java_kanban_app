@@ -83,11 +83,37 @@ function createBoardRooms() {
         return room.get(String(socketId)) || null;
     }
 
+    function evictUser(boardId, userId) {
+        if (boardId == null || userId == null) {
+            return [];
+        }
+
+        const room = rooms.get(String(boardId));
+        if (!room) {
+            return [];
+        }
+
+        const evicted = [];
+        for (const [socketId, socket] of room) {
+            if (socket.userId != null && String(socket.userId) === String(userId)) {
+                room.delete(socketId);
+                evicted.push(socket);
+            }
+        }
+
+        if (room.size === 0) {
+            rooms.delete(String(boardId));
+        }
+
+        return evicted;
+    }
+
     return {
         join,
         leave,
         list,
         get,
+        evictUser,
     };
 }
 

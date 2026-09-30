@@ -1,5 +1,19 @@
 const taskService = require('../services/taskService');
 const logger = require('../logger');
+const { publishDomainEvent } = require('../events/publisher');
+const { EVENT_TYPES } = require('../events/types');
+const { getEventContext } = require('../middleware/eventContext');
+
+function publishTaskAssigned(task, context) {
+    publishDomainEvent(EVENT_TYPES.TASK_ASSIGNED, {
+        projectId: task?.project_id,
+        payload: { task },
+        taskId: task?.id == null ? null : String(task.id),
+        assigneeId: task?.assigned_to ?? null,
+        assignedBy: context.actorId,
+        previousAssigneeId: null,
+    }, context);
+}
 
 async function create(req, res) {
     try {
@@ -22,6 +36,16 @@ async function create(req, res) {
             projectId,
             userId,
         });
+
+        const context = getEventContext(req);
+        publishDomainEvent(EVENT_TYPES.TASK_CREATED, {
+            projectId: task?.project_id ?? projectId,
+            payload: { task },
+        }, context);
+        if (task?.assigned_to) {
+            publishTaskAssigned({ ...task, project_id: task.project_id ?? projectId }, context);
+        }
+
         return res.status(201).json(task);
     } catch (error) {
         if (
@@ -68,6 +92,12 @@ async function updateStatus(req, res) {
             columnId,
             userId,
         });
+
+        publishDomainEvent(EVENT_TYPES.TASK_MOVED, {
+            projectId: task?.project_id,
+            payload: { task },
+        }, getEventContext(req));
+
         return res.status(200).json(task);
     } catch (error) {
         if (
@@ -127,6 +157,16 @@ async function update(req, res) {
             taskId: id,
             userId,
         });
+
+        const context = getEventContext(req);
+        publishDomainEvent(EVENT_TYPES.TASK_UPDATED, {
+            projectId: task?.project_id,
+            payload: { task },
+        }, context);
+        if (assignedTo !== undefined || assigned_to !== undefined) {
+            publishTaskAssigned(task, context);
+        }
+
         return res.status(200).json(task);
     } catch (error) {
         if (
@@ -163,11 +203,17 @@ async function remove(req, res) {
         const userId = req.user?.id;
         const { id } = req.params;
 
-        await taskService.deleteTask(userId, id);
+        const task = await taskService.deleteTask(userId, id);
         logger.info('task deleted', {
             taskId: id,
             userId,
         });
+
+        publishDomainEvent(EVENT_TYPES.TASK_DELETED, {
+            projectId: task?.project_id,
+            payload: { taskId: task?.id ?? id },
+        }, getEventContext(req));
+
         return res.status(204).send();
     } catch (error) {
         if (error.code === 'INVALID_TASK_ID') {

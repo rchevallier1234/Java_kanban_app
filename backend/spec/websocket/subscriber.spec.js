@@ -2,7 +2,11 @@ const {
     createWebsocketSubscriber,
     processIncomingMessage,
 } = require('../../websocket/subscriber');
-const { DOMAIN_EVENT_CHANNELS, CONSUMER_GROUPS } = require('../../events/channels');
+const {
+    DOMAIN_EVENT_CHANNELS,
+    CONSUMER_GROUPS,
+    WEBSOCKET_SUBSCRIBED_CHANNELS,
+} = require('../../events/channels');
 const { MockRedisSubscriber } = require('../support/mockRedis');
 
 describe('websocket subscriber', () => {
@@ -41,20 +45,26 @@ describe('websocket subscriber', () => {
         })).toThrow('WebSocket Handler cannot share the Notifier consumer group');
     });
 
-    test('subscribes only to TaskAssigned on the websocket-handler consumer group', async () => {
+    test('subscribes to every board event channel on the websocket-handler consumer group', async () => {
         const subscriber = createWebsocketSubscriber({ redis, logger, handleEvent });
 
         await subscriber.start();
 
         expect(subscriber.consumerGroup).toBe('websocket-handler');
-        expect(subscriber.channels).toEqual([DOMAIN_EVENT_CHANNELS.TASK_ASSIGNED]);
-        expect(redis.subscribedChannels).toEqual([DOMAIN_EVENT_CHANNELS.TASK_ASSIGNED]);
+        expect(subscriber.channels).toEqual([...WEBSOCKET_SUBSCRIBED_CHANNELS]);
+        expect(redis.subscribedChannels).toEqual([...WEBSOCKET_SUBSCRIBED_CHANNELS]);
+        expect(subscriber.channels).toEqual(expect.arrayContaining([
+            DOMAIN_EVENT_CHANNELS.TASK_ASSIGNED,
+            'domain.events.TaskMoved',
+            'domain.events.ColumnCreated',
+            'domain.events.MemberRemoved',
+        ]));
         expect(redis.connectCalls).toBe(1);
         expect(logger.info).toHaveBeenCalledWith(
             '[websocket:websocket-handler] redis connection established',
         );
         expect(logger.info).toHaveBeenCalledWith(
-            `[websocket:websocket-handler] subscribed to ${DOMAIN_EVENT_CHANNELS.TASK_ASSIGNED}`,
+            `[websocket:websocket-handler] subscribed to ${WEBSOCKET_SUBSCRIBED_CHANNELS.join(', ')}`,
         );
         expect(subscriber.running).toBe(true);
     });
@@ -100,7 +110,7 @@ describe('websocket subscriber', () => {
 
         await subscriber.start();
 
-        expect(redis.subscribedChannels).toEqual([DOMAIN_EVENT_CHANNELS.TASK_ASSIGNED]);
+        expect(redis.subscribedChannels).toEqual([...WEBSOCKET_SUBSCRIBED_CHANNELS]);
     });
 
     test('does not start twice while already running', async () => {
@@ -109,7 +119,7 @@ describe('websocket subscriber', () => {
         await subscriber.start();
 
         expect(redis.connectCalls).toBe(1);
-        expect(redis.subscribedChannels).toEqual([DOMAIN_EVENT_CHANNELS.TASK_ASSIGNED]);
+        expect(redis.subscribedChannels).toEqual([...WEBSOCKET_SUBSCRIBED_CHANNELS]);
     });
 
     test('retries Redis connection failures without exiting', async () => {

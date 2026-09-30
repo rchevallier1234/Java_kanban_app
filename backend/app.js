@@ -8,6 +8,7 @@ const YAML = require('yaml');
 
 const authRoutes = require('./routes/authRoute');
 const requireAuth = require('./middleware/requireAuth');
+const eventContext = require('./middleware/eventContext');
 const getItems = require('./routes/getItems');
 const addItem = require('./routes/addItem');
 const updateItem = require('./routes/updateItem');
@@ -39,12 +40,15 @@ const corsOptions = {
     allowedHeaders: [
         'Content-Type',
         'Authorization',
+        'X-Socket-ID',
+        'X-Correlation-ID',
     ],
 };
 
 app.use(cors(corsOptions));
 app.use(express.json());
 app.use(cookieParser());
+app.use(eventContext);
 
 if (process.env.NODE_ENV !== 'test') {
     app.use((req, res, next) => {

@@ -111,9 +111,126 @@ describe('handleWebsocketEvent', () => {
         expect(peer.send).toHaveBeenCalledTimes(1);
         expect(JSON.parse(peer.send.mock.calls[0][0])).toMatchObject({
             type: 'TaskAssigned',
-            taskId: 'task-1',
             correlationId: 'corr-1',
             projectId: 'board-1',
+            payload: { taskId: 'task-1' },
+        });
+    });
+
+    test('broadcasts generic board events with their payload', () => {
+        const task = { id: 'task-7', column_id: 'col-2' };
+        const result = handleWebsocketEvent({
+            type: 'TaskMoved',
+            eventId: 'evt-1',
+            correlationId: 'corr-7',
+            projectId: 'board-1',
+            actorId: 'user-1',
+            socketId: 'sock-a',
+            occurredAt: '2026-09-30T00:00:00.000Z',
+            payload: { task },
+        }, { logger, rooms });
+
+        expect(result.recipients).toEqual(['sock-b']);
+        expect(result.evictedSocketIds).toEqual([]);
+        expect(JSON.parse(peer.send.mock.calls[0][0])).toEqual({
+            type: 'TaskMoved',
+            projectId: 'board-1',
+            payload: { task },
+            actorId: 'user-1',
+            correlationId: 'corr-7',
+            occurredAt: '2026-09-30T00:00:00.000Z',
+        });
+    });
+
+    describe('MemberRemoved', () => {
+        function memberRemoved(overrides = {}) {
+            return {
+                type: 'MemberRemoved',
+                correlationId: 'corr-m',
+                projectId: 'board-1',
+                actorId: 'owner-1',
+                payload: { userId: 'user-2' },
+                ...overrides,
+            };
+        }
+
+        test('broadcasts to the whole room then evicts the removed user sockets', () => {
+            const removedA = openSocket('sock-c', { userId: 'user-2' });
+            const removedB = openSocket('sock-d', { userId: 'user-2' });
+            originator.userId = 'owner-1';
+            peer.userId = 'user-3';
+            rooms.join('board-1', removedA);
+            rooms.join('board-1', removedB);
+
+            const result = handleWebsocketEvent(memberRemoved(), { logger, rooms });
+
+            expect(result.recipients).toEqual(['sock-a', 'sock-b', 'sock-c', 'sock-d']);
+            expect(result.evictedSocketIds).toEqual(['sock-c', 'sock-d']);
+            expect(removedA.send).toHaveBeenCalledTimes(1);
+            expect(JSON.parse(removedA.send.mock.calls[0][0])).toMatchObject({
+                type: 'MemberRemoved',
+                payload: { userId: 'user-2' },
+            });
+            expect(rooms.list('board-1')).toEqual([originator, peer]);
+        });
+
+        test('still notifies the removed user when they are the originator', () => {
+            const removed = openSocket('sock-c', { userId: 'user-2' });
+            rooms.join('board-1', removed);
+
+            const result = handleWebsocketEvent(
+                memberRemoved({ actorId: 'user-2', socketId: 'sock-c' }),
+                { logger, rooms },
+            );
+
+            expect(result.recipients).toEqual(['sock-a', 'sock-b']);
+            expect(result.evictedSocketIds).toEqual(['sock-c']);
+            expect(removed.send).toHaveBeenCalledTimes(1);
+            expect(rooms.get('board-1', 'sock-c')).toBeNull();
+        });
+
+        test('skips eviction when the payload has no userId', () => {
+            const result = handleWebsocketEvent(memberRemoved({ payload: {} }), { logger, rooms });
+
+            expect(result.evictedSocketIds).toEqual([]);
+            expect(rooms.list('board-1')).toHaveLength(2);
+        });
+
+        test('logs eviction failures without throwing', () => {
+            const failingRooms = {
+                list: () => [],
+                evictUser: () => {
+                    throw new Error('evict down');
+                },
+            };
+
+            expect(() => handleWebsocketEvent(memberRemoved(), { logger, rooms: failingRooms }))
+                .not.toThrow();
+            expect(logger.error).toHaveBeenCalledWith(
+                '[websocket:websocket-handler] member eviction failed:',
+                'evict down',
+            );
+        });
+
+        test('logs a failed final frame to an evicted socket', () => {
+            const removed = openSocket('sock-c', {
+                userId: 'user-2',
+                send: jest.fn(() => {
+                    throw new Error('closed');
+                }),
+            });
+            rooms.join('board-1', removed);
+
+            handleWebsocketEvent(memberRemoved(), {
+                logger,
+                rooms,
+                broadcast: () => ({ boardId: 'board-1', sentTo: [] }),
+            });
+
+            expect(logger.error).toHaveBeenCalledWith(
+                '[websocket:websocket-handler] failed to notify evicted socket sock-c:',
+                'closed',
+            );
         });
     });
 
@@ -242,7 +359,27 @@ describe('getBoardId and toWebsocketFrame', () => {
         expect(getBoardId({})).toBeNull();
     });
 
-    test('builds a frame without the originator socket id', () => {
+    test('builds the generic frame without the originator socket id or event id', () => {
+        expect(toWebsocketFrame({
+            type: 'TaskCreated',
+            eventId: 'evt-1',
+            correlationId: 'corr-1',
+            projectId: 'board-1',
+            actorId: 'u1',
+            socketId: 'sock-a',
+            occurredAt: '2026-09-18T00:00:00.000Z',
+            payload: { task: { id: 't1' } },
+        })).toEqual({
+            type: 'TaskCreated',
+            projectId: 'board-1',
+            payload: { task: { id: 't1' } },
+            actorId: 'u1',
+            correlationId: 'corr-1',
+            occurredAt: '2026-09-18T00:00:00.000Z',
+        });
+    });
+
+    test('derives a TaskAssigned payload when the event has none', () => {
         expect(toWebsocketFrame(assignedEvent({
             socketId: 'sock-a',
             assigneeId: 'u2',
@@ -251,26 +388,33 @@ describe('getBoardId and toWebsocketFrame', () => {
             occurredAt: '2026-09-18T00:00:00.000Z',
         }))).toEqual({
             type: 'TaskAssigned',
-            taskId: 'task-1',
-            correlationId: 'corr-1',
             projectId: 'board-1',
-            assigneeId: 'u2',
-            assignedBy: 'u1',
-            previousAssigneeId: 'u0',
+            payload: {
+                taskId: 'task-1',
+                assigneeId: 'u2',
+                assignedBy: 'u1',
+                previousAssigneeId: 'u0',
+            },
+            actorId: null,
+            correlationId: 'corr-1',
             occurredAt: '2026-09-18T00:00:00.000Z',
         });
     });
 
     test('nulls optional frame fields when they are absent', () => {
-        expect(toWebsocketFrame({ type: 'TaskAssigned', taskId: 't', correlationId: 'c' })).toEqual({
+        expect(toWebsocketFrame({ type: 'TaskAssigned', taskId: 't' })).toEqual({
             type: 'TaskAssigned',
-            taskId: 't',
-            correlationId: 'c',
             projectId: null,
-            assigneeId: null,
-            assignedBy: null,
-            previousAssigneeId: null,
+            payload: {
+                taskId: 't',
+                assigneeId: null,
+                assignedBy: null,
+                previousAssigneeId: null,
+            },
+            actorId: null,
+            correlationId: null,
             occurredAt: null,
         });
+        expect(toWebsocketFrame({ type: 'ColumnCreated', payload: [] }).payload).toEqual({});
     });
 });

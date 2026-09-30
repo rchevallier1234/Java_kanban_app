@@ -32,9 +32,19 @@ describe('domain event channels', () => {
         expect(CONSUMER_GROUPS.NOTIFIER).not.toBe(CONSUMER_GROUPS.WEBSOCKET_HANDLER);
     });
 
-    test('exposes TaskAssigned as the first subscribed websocket-handler channel', () => {
+    test('subscribes the websocket-handler to every domain channel', () => {
         expect(WEBSOCKET_SUBSCRIBED_CHANNELS).toEqual([
-            DOMAIN_EVENT_CHANNELS.TASK_ASSIGNED,
+            'domain.events.TaskAssigned',
+            'domain.events.TaskCreated',
+            'domain.events.TaskUpdated',
+            'domain.events.TaskMoved',
+            'domain.events.TaskDeleted',
+            'domain.events.ColumnCreated',
+            'domain.events.ColumnRenamed',
+            'domain.events.ColumnsReordered',
+            'domain.events.ColumnDeleted',
+            'domain.events.MemberJoined',
+            'domain.events.MemberRemoved',
         ]);
     });
 
@@ -64,14 +74,17 @@ describe('deserializeDomainEvent', () => {
 
         expect(event).toEqual({
             type: 'TaskAssigned',
+            eventId: null,
             taskId: 'task-1',
             correlationId: 'corr-1',
             assigneeId: 'user-2',
             assignedBy: 'user-1',
             previousAssigneeId: 'user-3',
             projectId: 'proj-1',
+            actorId: null,
             occurredAt: '2026-09-17T14:00:00.000Z',
             socketId: null,
+            payload: {},
             meta: null,
         });
     });

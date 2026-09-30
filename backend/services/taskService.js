@@ -324,7 +324,7 @@ async function deleteTask(userId, taskId, repo = getKanbanRepo()) {
     }
 
     await repo.deleteTask(taskId);
-    return true;
+    return task;
 }
 
 module.exports = {

@@ -260,7 +260,7 @@ describe('taskService unit tests', () => {
 
             await expect(
                 taskService.deleteTask(editorId, 'task-1', repo),
-            ).resolves.toBe(true);
+            ).resolves.toEqual({ id: 'task-1', project_id: projectId });
             expect(repo.deleteTask).toHaveBeenCalledWith('task-1');
         });
 

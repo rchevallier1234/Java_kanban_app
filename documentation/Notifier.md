@@ -291,5 +291,6 @@ npm test --prefix backend
 | Document | Description |
 |---|---|
 | [Event-Driven_Workflow_Architecture.md](./Event-Driven_Workflow_Architecture.md) | End-to-end command → Redis → consumers |
+| [WebSocket.md](./WebSocket.md) | WebSocket Handler (Consumer 1) |
 | [TESTING.md](./TESTING.md) | Testing policy |
 | [CONTRIBUTING.md](./CONTRIBUTING.md) | Contribution guidelines |

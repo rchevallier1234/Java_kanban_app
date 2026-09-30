@@ -5,6 +5,9 @@ const emailService = require(
     '../services/emailService',
 );
 const logger = require('../logger');
+const { publishDomainEvent } = require('../events/publisher');
+const { EVENT_TYPES } = require('../events/types');
+const { getEventContext } = require('../middleware/eventContext');
 
 function handleError(res, error) {
     if (
@@ -183,6 +186,18 @@ async function accept(req, res) {
             },
         );
 
+        publishDomainEvent(
+            EVENT_TYPES.MEMBER_JOINED,
+            {
+                projectId:
+                    result.project.id,
+                payload: {
+                    member: result.member,
+                },
+            },
+            getEventContext(req),
+        );
+
         return res.status(200).json({
             project: result.project,
             member: result.member,
@@ -234,6 +249,15 @@ async function removeMember(req, res) {
                 removedUserId: userId,
                 ownerId,
             },
+        );
+
+        publishDomainEvent(
+            EVENT_TYPES.MEMBER_REMOVED,
+            {
+                projectId,
+                payload: { userId },
+            },
+            getEventContext(req),
         );
 
         return res.status(204).send();

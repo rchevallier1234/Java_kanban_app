@@ -86,4 +86,35 @@ describe('createBoardRooms', () => {
         expect(rooms.list('board-1')).toEqual([]);
         expect(rooms.leave('board-1', 'a')).toBe(false);
     });
+
+    test('evicts every socket of a user from one room only', () => {
+        const mine1 = openSocket('a', { userId: 'u1' });
+        const mine2 = openSocket('b', { userId: 'u1' });
+        const other = openSocket('c', { userId: 'u2' });
+        const anonymous = openSocket('d');
+        const elsewhere = openSocket('e', { userId: 'u1' });
+        rooms.join('board-1', mine1);
+        rooms.join('board-1', mine2);
+        rooms.join('board-1', other);
+        rooms.join('board-1', anonymous);
+        rooms.join('board-2', elsewhere);
+
+        expect(rooms.evictUser('board-1', 'u1')).toEqual([mine1, mine2]);
+        expect(rooms.list('board-1')).toEqual([other, anonymous]);
+        expect(rooms.list('board-2')).toEqual([elsewhere]);
+    });
+
+    test('drops the room when eviction empties it', () => {
+        rooms.join('board-1', openSocket('a', { userId: 7 }));
+
+        expect(rooms.evictUser('board-1', '7')).toHaveLength(1);
+        expect(rooms.list('board-1')).toEqual([]);
+        expect(rooms.join('board-1', openSocket('b'))).toBe(true);
+    });
+
+    test('ignores invalid evictUser arguments', () => {
+        expect(rooms.evictUser(null, 'u1')).toEqual([]);
+        expect(rooms.evictUser('board-1', null)).toEqual([]);
+        expect(rooms.evictUser('missing', 'u1')).toEqual([]);
+    });
 });

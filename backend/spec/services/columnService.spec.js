@@ -213,7 +213,7 @@ describe('columnService unit tests', () => {
 
             await expect(
                 deleteColumn(userId, 'c1', {}, repo),
-            ).resolves.toBe(true);
+            ).resolves.toEqual({ id: 'c1', project_id: 'project-1' });
             expect(repo.deleteColumn).toHaveBeenCalledWith('c1');
         });
 

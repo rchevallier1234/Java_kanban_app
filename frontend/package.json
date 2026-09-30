@@ -7,7 +7,7 @@
     "dev": "serve static -l 3001",
     "start": "serve static -l 3001",
     "lint": "eslint .",
-    "test": "node --test test/task-metadata.test.js"
+    "test": "node --test test/task-metadata.test.js test/board-sync.test.js"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

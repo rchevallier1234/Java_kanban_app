@@ -79,7 +79,7 @@ function createInvitationUrl(token) {
         ).replace(/\/$/, '');
 
     const url = new URL(
-        '/invitation',
+        '/invitation.html',
         frontendOrigin,
     );
 

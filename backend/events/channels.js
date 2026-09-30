@@ -1,24 +1,30 @@
 const { EVENT_TYPES } = require('./types');
 
-const DOMAIN_EVENT_CHANNELS = Object.freeze({
-    TASK_ASSIGNED: 'domain.events.TaskAssigned',
-    TASK_MOVED: 'domain.events.TaskMoved',
-    TASK_CREATED: 'domain.events.TaskCreated',
-    TASK_UPDATED: 'domain.events.TaskUpdated',
-    TASK_DELETED: 'domain.events.TaskDeleted',
-});
+const CHANNEL_PREFIX = 'domain.events.';
 
-const CHANNEL_EVENT_TYPES = Object.freeze({
-    [DOMAIN_EVENT_CHANNELS.TASK_ASSIGNED]: EVENT_TYPES.TASK_ASSIGNED,
-});
+function channelForType(type) {
+    return `${CHANNEL_PREFIX}${type}`;
+}
+
+const DOMAIN_EVENT_CHANNELS = Object.freeze(
+    Object.fromEntries(
+        Object.entries(EVENT_TYPES).map(([key, type]) => [key, channelForType(type)]),
+    ),
+);
+
+const CHANNEL_EVENT_TYPES = Object.freeze(
+    Object.fromEntries(
+        Object.values(EVENT_TYPES).map((type) => [channelForType(type), type]),
+    ),
+);
 
 const NOTIFIER_SUBSCRIBED_CHANNELS = Object.freeze([
     DOMAIN_EVENT_CHANNELS.TASK_ASSIGNED,
 ]);
 
-const WEBSOCKET_SUBSCRIBED_CHANNELS = Object.freeze([
-    DOMAIN_EVENT_CHANNELS.TASK_ASSIGNED,
-]);
+const WEBSOCKET_SUBSCRIBED_CHANNELS = Object.freeze(
+    Object.values(DOMAIN_EVENT_CHANNELS),
+);
 
 const CONSUMER_GROUPS = Object.freeze({
     WEBSOCKET_HANDLER: 'websocket-handler',
@@ -39,5 +45,6 @@ module.exports = {
     NOTIFIER_SUBSCRIBED_CHANNELS,
     WEBSOCKET_SUBSCRIBED_CHANNELS,
     CONSUMER_GROUPS,
+    channelForType,
     getEventTypeForChannel,
 };

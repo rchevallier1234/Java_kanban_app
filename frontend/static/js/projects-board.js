@@ -1,6 +1,7 @@
 var useState = React.useState;
 var useEffect = React.useEffect;
 var useCallback = React.useCallback;
+var useRef = React.useRef;
 var Card = ReactBootstrap.Card;
 var Button = ReactBootstrap.Button;
 var Form = ReactBootstrap.Form;
@@ -100,6 +101,40 @@ function getAssigneeInitials(task, assigneeOptions) {
     var parts = label.replace(/[^a-zA-Z0-9]+/g, ' ').trim().split(' ');
     return parts.slice(0, 2).map(function (part) { return part.charAt(0); }).join('').toUpperCase() || label.slice(0, 2).toUpperCase();
 }
+
+var boardSyncHandlers = {
+    onEvent: null,
+    onReconnect: null,
+};
+
+var getBoardSync = function () {
+    if (window.boardSync) {
+        return window.boardSync;
+    }
+
+    if (!window.BoardSync || !window.APP_CONFIG.WS_URL) {
+        return null;
+    }
+
+    window.boardSync = window.BoardSync.createBoardSync({
+        url: window.APP_CONFIG.WS_URL,
+        onEvent: function (frame) {
+            if (boardSyncHandlers.onEvent) {
+                boardSyncHandlers.onEvent(frame);
+            }
+        },
+        onReconnect: function (projectId) {
+            if (boardSyncHandlers.onReconnect) {
+                boardSyncHandlers.onReconnect(projectId);
+            }
+        },
+        onError: function (message) {
+            console.warn('Realtime sync error', message);
+        },
+    });
+
+    return window.boardSync;
+};
 
 function TaskCard(props) {
     var task = props.task;
@@ -386,6 +421,57 @@ function ProjectsView(props) {
         fetchProjectDetails(selectedProjectId);
     }, [selectedProjectId, fetchProjectDetails]);
 
+    var selectedProjectRef = useRef(selectedProject);
+    selectedProjectRef.current = selectedProject;
+
+    boardSyncHandlers.onEvent = function (frame) {
+        if (!selectedProjectId || String(frame.projectId) !== String(selectedProjectId)) {
+            return;
+        }
+
+        if (
+            frame.type === 'MemberRemoved' &&
+            frame.payload &&
+            String(frame.payload.userId) === String(userId)
+        ) {
+            setShowMembersModal(false);
+            setSelectedProject(null);
+            fetchProjects().then(function () {
+                setError('Vous avez été retiré de ce projet.');
+            });
+            return;
+        }
+
+        if (window.BoardSync.applyBoardEvent(selectedProjectRef.current, frame) === null) {
+            fetchProjectDetails(selectedProjectId);
+            return;
+        }
+
+        setSelectedProject(function (currentProject) {
+            return window.BoardSync.applyBoardEvent(currentProject, frame) || currentProject;
+        });
+    };
+
+    boardSyncHandlers.onReconnect = function (projectId) {
+        if (projectId && String(projectId) === String(selectedProjectId)) {
+            fetchProjectDetails(selectedProjectId);
+        }
+    };
+
+    useEffect(function () {
+        var sync = selectedProjectId ? getBoardSync() : null;
+
+        if (!sync) {
+            return undefined;
+        }
+
+        sync.subscribe(selectedProjectId);
+
+        return function () {
+            sync.unsubscribe();
+        };
+    }, [selectedProjectId]);
+
     function handleCreateProject(e) {
         e.preventDefault();
         setError(null);
@@ -569,6 +655,43 @@ function ProjectsView(props) {
     ) {
         setError(null);
 
+        var projectId = selectedProjectId;
+        var previousTask = null;
+
+        (selectedProject && selectedProject.columns || []).forEach(function (column) {
+            (column.tasks || []).forEach(function (task) {
+                if (task.id === taskId) {
+                    previousTask = { ...task, column_id: task.column_id || column.id };
+                }
+            });
+        });
+
+        var applyTaskLocally = function (task) {
+            setSelectedProject(function (currentProject) {
+                if (!currentProject || currentProject.id !== projectId) {
+                    return currentProject;
+                }
+
+                return window.BoardSync.applyBoardEvent(currentProject, {
+                    type: 'TaskMoved',
+                    projectId: projectId,
+                    payload: { task: task },
+                }) || currentProject;
+            });
+        };
+
+        if (previousTask) {
+            applyTaskLocally({ ...previousTask, column_id: newColumnId });
+        }
+
+        var rollback = function () {
+            if (previousTask) {
+                applyTaskLocally(previousTask);
+            } else {
+                fetchProjectDetails(projectId);
+            }
+        };
+
         apiFetch(
             `/api/tasks/${taskId}/status`,
             {
@@ -603,11 +726,16 @@ function ProjectsView(props) {
                     );
                 }
 
-                return fetchProjectDetails(
-                    selectedProjectId,
-                );
+                if (!previousTask) {
+                    return fetchProjectDetails(projectId);
+                }
+
+                if (result.data && result.data.id === taskId && result.data.column_id) {
+                    applyTaskLocally(result.data);
+                }
             })
             .catch(function (err) {
+                rollback();
                 setError(err.message);
             });
     }

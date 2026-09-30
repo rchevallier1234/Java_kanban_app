@@ -78,7 +78,7 @@ npm run websocket --prefix backend
 ```
 > This is Consumer 1. It subscribes to domain events in its own process and **does not** start the REST API. Redis connection drops are retried in-process.
 
-`docker compose up` also starts the `websocket-handler` service next to Redis, with no HTTP port published.
+`docker compose up` also starts the `websocket-handler` service next to Redis, listening on `ws://localhost:3002/ws` (see [WebSocket.md](./documentation/WebSocket.md)).
 
 ---
 
@@ -89,6 +89,7 @@ npm run websocket --prefix backend
 | **[CONTRIBUTING.md](./documentation/CONTRIBUTING.md)** | Contribution guidelines (commit conventions, code formatting)         |
 | **[TESTING.md](./documentation/TESTING.md)**         | Testing policy (Jest, coverage, examples)                                |
 | **[Event-Driven_Workflow_Architecture.md](./documentation/Event-Driven_Workflow_Architecture.md)** | Command → Redis → WebSocket / Notifier consumers |
+| **[WebSocket.md](./documentation/WebSocket.md)**     | Realtime board sync: WebSocket Handler (Consumer 1) |
 | **[Notifier.md](./documentation/Notifier.md)**       | Independent Redis Notifier subscriber (Consumer 2) |
 
 

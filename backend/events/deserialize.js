@@ -98,18 +98,98 @@ function extractEventMeta(data) {
     return null;
 }
 
+function invalidField(field, message = `${field} is required`) {
+    const error = new Error(message);
+    error.code = 'INVALID_EVENT_FIELD';
+    error.field = field;
+    return error;
+}
+
+function requireIdentifier(value, field) {
+    if (typeof value === 'number' && Number.isFinite(value)) {
+        return String(value);
+    }
+
+    return requireNonEmptyString(value, field);
+}
+
+function requireObject(value, field) {
+    if (!isPlainObject(value)) {
+        throw invalidField(field, `${field} must be an object`);
+    }
+
+    return value;
+}
+
+function requireArray(value, field) {
+    if (!Array.isArray(value)) {
+        throw invalidField(field, `${field} must be an array`);
+    }
+
+    return value;
+}
+
 function deserializeTaskAssigned(data) {
     return {
         type: EVENT_TYPES.TASK_ASSIGNED,
+        eventId: optionalString(data.eventId),
         taskId: requireNonEmptyString(data.taskId, 'taskId'),
         correlationId: requireNonEmptyString(data.correlationId, 'correlationId'),
         assigneeId: optionalString(data.assigneeId),
         assignedBy: optionalString(data.assignedBy),
         previousAssigneeId: optionalString(data.previousAssigneeId),
         projectId: optionalString(data.projectId),
+        actorId: optionalString(data.actorId),
         occurredAt: optionalString(data.occurredAt),
         socketId: extractOriginatorSocketId(data),
+        payload: isPlainObject(data.payload) ? { ...data.payload } : {},
         meta: extractEventMeta(data),
+    };
+}
+
+function requireTaskPayload(payload) {
+    const task = requireObject(payload.task, 'payload.task');
+    requireIdentifier(task.id, 'payload.task.id');
+}
+
+function requireColumnPayload(payload) {
+    const column = requireObject(payload.column, 'payload.column');
+    requireIdentifier(column.id, 'payload.column.id');
+}
+
+const BOARD_PAYLOAD_VALIDATORS = Object.freeze({
+    [EVENT_TYPES.TASK_CREATED]: requireTaskPayload,
+    [EVENT_TYPES.TASK_UPDATED]: requireTaskPayload,
+    [EVENT_TYPES.TASK_MOVED]: requireTaskPayload,
+    [EVENT_TYPES.TASK_DELETED]: (payload) => requireIdentifier(payload.taskId, 'payload.taskId'),
+    [EVENT_TYPES.COLUMN_CREATED]: requireColumnPayload,
+    [EVENT_TYPES.COLUMN_RENAMED]: requireColumnPayload,
+    [EVENT_TYPES.COLUMNS_REORDERED]: (payload) => requireArray(payload.columns, 'payload.columns'),
+    [EVENT_TYPES.COLUMN_DELETED]: (payload) => requireIdentifier(payload.columnId, 'payload.columnId'),
+    [EVENT_TYPES.MEMBER_JOINED]: (payload) => requireObject(payload.member, 'payload.member'),
+    [EVENT_TYPES.MEMBER_REMOVED]: (payload) => requireIdentifier(payload.userId, 'payload.userId'),
+});
+
+function deserializeBoardEvent(data, type) {
+    const validatePayload = BOARD_PAYLOAD_VALIDATORS[type];
+    if (!validatePayload) {
+        const error = new Error(`Unknown domain event type: ${type}`);
+        error.code = 'UNKNOWN_EVENT_TYPE';
+        throw error;
+    }
+
+    const payload = requireObject(data.payload, 'payload');
+    validatePayload(payload);
+
+    return {
+        type,
+        eventId: optionalString(data.eventId),
+        correlationId: requireNonEmptyString(data.correlationId, 'correlationId'),
+        projectId: requireIdentifier(data.projectId, 'projectId'),
+        actorId: optionalString(data.actorId),
+        socketId: extractOriginatorSocketId(data),
+        occurredAt: optionalString(data.occurredAt),
+        payload: { ...payload },
     };
 }
 
@@ -117,15 +197,11 @@ function deserializeDomainEvent(payload, channel) {
     const data = parsePayload(payload);
     const type = resolveEventType(data, channel);
 
-    switch (type) {
-        case EVENT_TYPES.TASK_ASSIGNED:
-            return deserializeTaskAssigned(data);
-        default: {
-            const error = new Error(`Unknown domain event type: ${type}`);
-            error.code = 'UNKNOWN_EVENT_TYPE';
-            throw error;
-        }
+    if (type === EVENT_TYPES.TASK_ASSIGNED) {
+        return deserializeTaskAssigned(data);
     }
+
+    return deserializeBoardEvent(data, type);
 }
 
 module.exports = {
@@ -133,5 +209,6 @@ module.exports = {
     parsePayload,
     resolveEventType,
     deserializeTaskAssigned,
+    deserializeBoardEvent,
     extractEventMeta,
 };

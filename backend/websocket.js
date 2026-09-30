@@ -7,8 +7,9 @@ require('dotenv').config({
 const { startWebsocketHandler, registerShutdownHandlers } = require('./websocket/run');
 
 async function main() {
-    const subscriber = await startWebsocketHandler();
-    registerShutdownHandlers(subscriber);
+    const handler = await startWebsocketHandler();
+    registerShutdownHandlers(handler);
+    console.info(`WebSocket handler ready on port ${handler.server.port} (consumer group ${handler.consumerGroup})`);
 }
 
 main().catch((error) => {
