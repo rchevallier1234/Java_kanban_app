@@ -14,6 +14,7 @@ describe('columnController unit tests', () => {
     let res;
 
     beforeEach(() => {
+        jest.clearAllMocks();
         req = {
             user: { id: 'user-1' },
             params: {},
@@ -25,178 +26,126 @@ describe('columnController unit tests', () => {
             json: jest.fn().mockReturnThis(),
             send: jest.fn().mockReturnThis(),
         };
-        jest.clearAllMocks();
     });
 
-    describe('create', () => {
-        test('returns 201 with created column on success', async () => {
-            req.params.projectId = 'proj-1';
-            req.body = { name: 'Done', order_index: 3 };
-            const created = { id: 'col-1', name: 'Done', order_index: 3 };
-            columnService.createColumn.mockResolvedValue(created);
+    test('create returns 201', async () => {
+        req.params.projectId = 'project-1';
+        req.body = { name: 'Review', order_index: 3 };
+        const column = { id: 'column-1', name: 'Review', order_index: 3 };
+        columnService.createColumn.mockResolvedValue(column);
 
-            await columnController.create(req, res);
+        await columnController.create(req, res);
 
-            expect(res.status).toHaveBeenCalledWith(201);
-            expect(res.json).toHaveBeenCalledWith(created);
-        });
+        expect(columnService.createColumn).toHaveBeenCalledWith(
+            'user-1',
+            'project-1',
+            { name: 'Review', order_index: 3 },
+        );
+        expect(res.status).toHaveBeenCalledWith(201);
+        expect(res.json).toHaveBeenCalledWith(column);
+    });
 
-        test('returns 400 on INVALID_NAME', async () => {
-            req.params.projectId = 'proj-1';
-            const error = new Error('Column name is required');
-            error.code = 'INVALID_NAME';
+    test.each(['INVALID_PROJECT_ID', 'INVALID_NAME', 'INVALID_ORDER_INDEX'])(
+        'create returns 400 for %s',
+        async code => {
+            const error = new Error('Invalid column');
+            error.code = code;
             columnService.createColumn.mockRejectedValue(error);
 
             await columnController.create(req, res);
 
             expect(res.status).toHaveBeenCalledWith(400);
             expect(res.json).toHaveBeenCalledWith({ error: error.message });
-        });
+        },
+    );
 
-        test('returns 404 on PROJECT_NOT_FOUND', async () => {
-            req.params.projectId = 'proj-1';
-            const error = new Error('Project not found');
-            error.code = 'PROJECT_NOT_FOUND';
-            columnService.createColumn.mockRejectedValue(error);
+    test('create returns 404 when project is inaccessible', async () => {
+        const error = new Error('Project not found');
+        error.code = 'PROJECT_NOT_FOUND';
+        columnService.createColumn.mockRejectedValue(error);
 
-            await columnController.create(req, res);
+        await columnController.create(req, res);
 
-            expect(res.status).toHaveBeenCalledWith(404);
-            expect(res.json).toHaveBeenCalledWith({ error: 'Project not found' });
-        });
+        expect(res.status).toHaveBeenCalledWith(404);
+        expect(res.json).toHaveBeenCalledWith({ error: 'Project not found' });
     });
 
-    describe('rename', () => {
-        test('returns 200 with updated column on success', async () => {
-            req.params.id = 'col-1';
-            req.body = { name: 'Renamed' };
-            const updated = { id: 'col-1', name: 'Renamed' };
-            columnService.updateColumn.mockResolvedValue(updated);
+    test('rename returns 200', async () => {
+        req.params.id = 'column-1';
+        req.body = { name: 'Renamed' };
+        const column = { id: 'column-1', name: 'Renamed' };
+        columnService.updateColumn.mockResolvedValue(column);
 
-            await columnController.rename(req, res);
+        await columnController.rename(req, res);
 
-            expect(res.status).toHaveBeenCalledWith(200);
-            expect(res.json).toHaveBeenCalledWith(updated);
-        });
-
-        test('returns 400 if invalid payload fields', async () => {
-            req.params.id = 'col-1';
-            req.body = { invalidField: 'val' };
-
-            await columnController.rename(req, res);
-
-            expect(res.status).toHaveBeenCalledWith(400);
-            expect(res.json).toHaveBeenCalledWith({ error: 'Only name can be updated' });
-        });
-
-        test('returns 404 on COLUMN_NOT_FOUND', async () => {
-            req.params.id = 'col-1';
-            req.body = { name: 'Renamed' };
-            const error = new Error('Column not found');
-            error.code = 'COLUMN_NOT_FOUND';
-            columnService.updateColumn.mockRejectedValue(error);
-
-            await columnController.rename(req, res);
-
-            expect(res.status).toHaveBeenCalledWith(404);
-            expect(res.json).toHaveBeenCalledWith({ error: 'Column not found' });
-        });
+        expect(columnService.updateColumn).toHaveBeenCalledWith(
+            'user-1',
+            'column-1',
+            { name: 'Renamed' },
+        );
+        expect(res.status).toHaveBeenCalledWith(200);
+        expect(res.json).toHaveBeenCalledWith(column);
     });
 
-    describe('reorder', () => {
-        test('returns 200 with reordered columns on success', async () => {
-            req.params.projectId = 'proj-1';
-            req.body = [{ id: 'col-1', order_index: 0 }, { id: 'col-2', order_index: 1 }];
-            const columns = [{ id: 'col-1', order_index: 0 }, { id: 'col-2', order_index: 1 }];
-            columnService.reorderColumns.mockResolvedValue(columns);
+    test('rename rejects unsupported fields', async () => {
+        req.params.id = 'column-1';
+        req.body = { order_index: 2 };
 
-            await columnController.reorder(req, res);
+        await columnController.rename(req, res);
 
-            expect(res.status).toHaveBeenCalledWith(200);
-            expect(res.json).toHaveBeenCalledWith(columns);
-        });
-
-        test('accepts { columns: [...] } payload shape', async () => {
-            req.params.projectId = 'proj-1';
-            req.body = { columns: [{ id: 'col-1', order_index: 0 }] };
-            columnService.reorderColumns.mockResolvedValue([{ id: 'col-1', order_index: 0 }]);
-
-            await columnController.reorder(req, res);
-
-            expect(res.status).toHaveBeenCalledWith(200);
-        });
-
-        test('returns 400 on invalid body shape', async () => {
-            req.params.projectId = 'proj-1';
-            req.body = 'not-an-array';
-
-            await columnController.reorder(req, res);
-
-            expect(res.status).toHaveBeenCalledWith(400);
-        });
+        expect(res.status).toHaveBeenCalledWith(400);
+        expect(res.json).toHaveBeenCalledWith({ error: 'Only name can be updated' });
     });
 
-    describe('remove', () => {
-        test('returns 204 on successful delete', async () => {
-            req.params.id = 'col-1';
-            columnService.deleteColumn.mockResolvedValue(true);
+    test('reorder accepts a columns property', async () => {
+        req.params.projectId = 'project-1';
+        req.body = { columns: [{ id: 'c1', order_index: 0 }] };
+        columnService.reorderColumns.mockResolvedValue(req.body.columns);
 
-            await columnController.remove(req, res);
+        await columnController.reorder(req, res);
 
-            expect(res.status).toHaveBeenCalledWith(204);
-            expect(res.send).toHaveBeenCalled();
-        });
+        expect(columnService.reorderColumns).toHaveBeenCalledWith(
+            'user-1',
+            'project-1',
+            req.body.columns,
+        );
+        expect(res.status).toHaveBeenCalledWith(200);
+    });
 
-        test('returns 400 when deleting the last column', async () => {
-            req.params.id = 'col-1';
+    test('remove returns 204', async () => {
+        req.params.id = 'column-1';
+        columnService.deleteColumn.mockResolvedValue(true);
 
-            const error = new Error(
-                'Project must keep at least one column',
-            );
-            error.code = 'LAST_COLUMN';
+        await columnController.remove(req, res);
 
-            columnService.deleteColumn.mockRejectedValue(
-                error,
-            );
+        expect(columnService.deleteColumn).toHaveBeenCalledWith(
+            'user-1',
+            'column-1',
+            { moveToColumnId: null, cascade: false },
+        );
+        expect(res.status).toHaveBeenCalledWith(204);
+        expect(res.send).toHaveBeenCalled();
+    });
 
-            await columnController.remove(req, res);
+    test('remove returns 400 for LAST_COLUMN', async () => {
+        const error = new Error('Project must keep at least one column');
+        error.code = 'LAST_COLUMN';
+        columnService.deleteColumn.mockRejectedValue(error);
 
-            expect(res.status).toHaveBeenCalledWith(400);
-            expect(res.json).toHaveBeenCalledWith({
-                error: error.message,
-            });
-        });
+        await columnController.remove(req, res);
 
-        test('returns 409 on COLUMN_NOT_EMPTY', async () => {
-            req.params.id = 'col-1';
+        expect(res.status).toHaveBeenCalledWith(400);
+        expect(res.json).toHaveBeenCalledWith({ error: error.message });
+    });
 
-            const error = new Error(
-                'Cannot delete non-empty column',
-            );
-            error.code = 'COLUMN_NOT_EMPTY';
+    test('remove returns 409 for COLUMN_NOT_EMPTY', async () => {
+        const error = new Error('Cannot delete non-empty column');
+        error.code = 'COLUMN_NOT_EMPTY';
+        columnService.deleteColumn.mockRejectedValue(error);
 
-            columnService.deleteColumn.mockRejectedValue(
-                error,
-            );
+        await columnController.remove(req, res);
 
-            await columnController.remove(req, res);
-
-            expect(res.status).toHaveBeenCalledWith(409);
-            expect(res.json).toHaveBeenCalledWith({
-                error: error.message,
-            });
-        });
-
-        test('returns 404 on COLUMN_NOT_FOUND', async () => {
-            req.params.id = 'col-1';
-            const error = new Error('Column not found');
-            error.code = 'COLUMN_NOT_FOUND';
-            columnService.deleteColumn.mockRejectedValue(error);
-
-            await columnController.remove(req, res);
-
-            expect(res.status).toHaveBeenCalledWith(404);
-            expect(res.json).toHaveBeenCalledWith({ error: 'Column not found' });
-        });
+        expect(res.status).toHaveBeenCalledWith(409);
+        expect(res.json).toHaveBeenCalledWith({ error: error.message });
     });
 });

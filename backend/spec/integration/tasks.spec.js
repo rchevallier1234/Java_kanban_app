@@ -506,4 +506,68 @@ describe('Tasks API Integration Tests (/api/projects/:projectId/tasks & /api/tas
             expect(dbTask).not.toBeNull();
         });
     });
+
+    describe('Editor collaboration permissions', () => {
+        beforeEach(async () => {
+            await repo.addProjectMember({
+                projectId: user1Project.id,
+                userId: user2.id,
+                role: 'EDITOR',
+            });
+        });
+
+        test('allows an editor to create, move, update and delete a task', async () => {
+            const createRes = await request(app)
+                .post(`/api/projects/${user1Project.id}/tasks`)
+                .set('x-user-id', user2.id)
+                .send({
+                    title: 'Collaborative task',
+                    assigned_to: user2.id,
+                });
+
+            expect(createRes.status).toBe(201);
+            expect(createRes.body.assigned_to).toBe(user2.id);
+
+            const moveRes = await request(app)
+                .patch(`/api/tasks/${createRes.body.id}/status`)
+                .set('x-user-id', user2.id)
+                .send({ columnId: u1Columns[1].id });
+
+            expect(moveRes.status).toBe(200);
+            expect(moveRes.body.column_id).toBe(u1Columns[1].id);
+
+            const updateRes = await request(app)
+                .patch(`/api/tasks/${createRes.body.id}`)
+                .set('x-user-id', user2.id)
+                .send({ title: 'Updated by editor' });
+
+            expect(updateRes.status).toBe(200);
+            expect(updateRes.body.title).toBe('Updated by editor');
+
+            const deleteRes = await request(app)
+                .delete(`/api/tasks/${createRes.body.id}`)
+                .set('x-user-id', user2.id);
+
+            expect(deleteRes.status).toBe(204);
+            await expect(repo.getTask(createRes.body.id)).resolves.toBeNull();
+        });
+
+        test('rejects assignment to a user outside the project', async () => {
+            const outsider = await repo.createUser({
+                email: 'outsider@example.com',
+                password_hash: 'hash3',
+            });
+
+            const res = await request(app)
+                .post(`/api/projects/${user1Project.id}/tasks`)
+                .set('x-user-id', user1.id)
+                .send({
+                    title: 'Invalid assignment',
+                    assigned_to: outsider.id,
+                });
+
+            expect(res.status).toBe(400);
+            expect(res.body.error).toMatch(/project member/i);
+        });
+    });
 });

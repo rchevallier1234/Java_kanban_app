@@ -11,6 +11,8 @@ class MockMySQLPool {
         this.tables.set('projects', []);
         this.tables.set('columns', []);
         this.tables.set('tasks', []);
+        this.tables.set('project_members', []);
+        this.tables.set('project_invitations', []);
         this.tables.set('schema_migrations', []);
     }
 
@@ -20,6 +22,124 @@ class MockMySQLPool {
 
     async execute(sql, params = []) {
         const trimmed = sql.trim();
+        const normalized = trimmed.replace(/\s+/g, ' ');
+
+        if (/SELECT DISTINCT p\.\*, CASE .* FROM projects p LEFT JOIN project_members pm/i.test(normalized)) {
+            const userId = params[0];
+            const projects = this.tables.get('projects') || [];
+            const members = this.tables.get('project_members') || [];
+            const rows = projects
+                .filter(project => project.owner_id === userId || members.some(member => member.project_id === project.id && member.user_id === userId))
+                .map(project => {
+                    const membership = members.find(member => member.project_id === project.id && member.user_id === userId);
+                    return {
+                        ...project,
+                        current_user_role: project.owner_id === userId ? 'OWNER' : membership.role,
+                    };
+                })
+                .sort((a, b) => String(a.created_at).localeCompare(String(b.created_at)));
+            return [rows];
+        }
+
+        if (/FROM projects p LEFT JOIN project_members pm/i.test(normalized) && /WHERE p\.id = \?/i.test(normalized)) {
+            const userId = params[0];
+            const projectId = params[2];
+            const project = (this.tables.get('projects') || []).find(item => item.id === projectId);
+            if (!project) return [[]];
+            const membership = (this.tables.get('project_members') || []).find(member => member.project_id === projectId && member.user_id === userId);
+            if (project.owner_id !== userId && !membership) return [[]];
+            return [[{
+                ...project,
+                current_user_role: project.owner_id === userId ? 'OWNER' : membership.role,
+            }]];
+        }
+
+        if (/FROM project_members pm INNER JOIN users u/i.test(normalized) && /WHERE pm\.project_id = \? AND pm\.user_id = \?/i.test(normalized)) {
+            const [projectId, userId] = params;
+            const member = (this.tables.get('project_members') || []).find(item => item.project_id === projectId && item.user_id === userId);
+            const user = (this.tables.get('users') || []).find(item => item.id === userId);
+            return member && user ? [[{
+                project_id: member.project_id,
+                user_id: member.user_id,
+                role: member.role,
+                joined_at: member.joined_at,
+                email: user.email,
+                display_name: user.display_name || null,
+            }]] : [[]];
+        }
+
+        if (/UNION ALL/i.test(normalized) && /FROM project_members pm/i.test(normalized)) {
+            const projectId = params[0];
+            const project = (this.tables.get('projects') || []).find(item => item.id === projectId);
+            if (!project) return [[]];
+            const users = this.tables.get('users') || [];
+            const owner = users.find(user => user.id === project.owner_id);
+            const rows = owner ? [{
+                id: owner.id,
+                email: owner.email,
+                display_name: owner.display_name || null,
+                role: 'OWNER',
+                joined_at: project.created_at,
+            }] : [];
+            for (const member of this.tables.get('project_members') || []) {
+                if (member.project_id !== projectId) continue;
+                const user = users.find(item => item.id === member.user_id);
+                if (user) rows.push({
+                    id: user.id,
+                    email: user.email,
+                    display_name: user.display_name || null,
+                    role: member.role,
+                    joined_at: member.joined_at,
+                });
+            }
+            return [rows];
+        }
+
+        if (/FROM project_invitations i INNER JOIN projects p/i.test(normalized)) {
+            const invitation = (this.tables.get('project_invitations') || []).find(item => item.token_hash === params[0]);
+            if (!invitation) return [[]];
+            const project = (this.tables.get('projects') || []).find(item => item.id === invitation.project_id);
+            return [[{ ...invitation, project_name: project ? project.name : null }]];
+        }
+
+        if (/UPDATE tasks SET assigned_to = NULL WHERE project_id = \? AND assigned_to = \?/i.test(normalized)) {
+            const [projectId, userId] = params;
+            let affectedRows = 0;
+            for (const task of this.tables.get('tasks') || []) {
+                if (task.project_id === projectId && task.assigned_to === userId) {
+                    task.assigned_to = null;
+                    affectedRows++;
+                }
+            }
+            return [{ affectedRows }];
+        }
+
+        if (/UPDATE project_invitations SET accepted_at = CURRENT_TIMESTAMP/i.test(normalized)) {
+            const invitation = (this.tables.get('project_invitations') || []).find(item => item.id === params[0] && !item.accepted_at && !item.revoked_at);
+            if (!invitation) return [{ affectedRows: 0 }];
+            invitation.accepted_at = new Date().toISOString();
+            return [{ affectedRows: 1 }];
+        }
+
+        if (/UPDATE project_invitations SET revoked_at = CURRENT_TIMESTAMP/i.test(normalized)) {
+            const [projectId, email] = params;
+            let affectedRows = 0;
+            for (const invitation of this.tables.get('project_invitations') || []) {
+                if (invitation.project_id === projectId && invitation.email === email && !invitation.accepted_at && !invitation.revoked_at) {
+                    invitation.revoked_at = new Date().toISOString();
+                    affectedRows++;
+                }
+            }
+            return [{ affectedRows }];
+        }
+
+        if (/DELETE FROM project_members WHERE project_id = \? AND user_id = \?/i.test(normalized)) {
+            const [projectId, userId] = params;
+            const table = this.tables.get('project_members') || [];
+            const remaining = table.filter(item => !(item.project_id === projectId && item.user_id === userId));
+            this.tables.set('project_members', remaining);
+            return [{ affectedRows: table.length - remaining.length }];
+        }
 
         // CREATE TABLE
         const createMatch = trimmed.match(/CREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?`?([a-zA-Z0-9_]+)`?/i);
@@ -55,6 +175,7 @@ class MockMySQLPool {
             });
             if (!row.created_at) row.created_at = new Date().toISOString();
             if (!row.updated_at) row.updated_at = new Date().toISOString();
+            if (tableName === 'project_members' && !row.joined_at) row.joined_at = new Date().toISOString();
 
             // Foreign key validations
             if (tableName === 'projects') {
@@ -81,6 +202,23 @@ class MockMySQLPool {
                     if (!users.some(u => u.id === row.assigned_to)) {
                         throw new Error(`Cannot add or update a child row: a foreign key constraint fails (\`tasks\`, CONSTRAINT \`fk_tasks_assigned_to\` FOREIGN KEY (\`assigned_to\`) REFERENCES \`users\` (\`id\`))`);
                     }
+                }
+            } else if (tableName === 'project_members') {
+                const projects = this.tables.get('projects') || [];
+                const users = this.tables.get('users') || [];
+                if (!projects.some(project => project.id === row.project_id) || !users.some(user => user.id === row.user_id)) {
+                    throw new Error('Cannot add project member because a foreign key does not exist');
+                }
+                const existing = table.find(member => member.project_id === row.project_id && member.user_id === row.user_id);
+                if (existing) {
+                    existing.role = row.role;
+                    return [{ affectedRows: 1 }];
+                }
+            } else if (tableName === 'project_invitations') {
+                const projects = this.tables.get('projects') || [];
+                const users = this.tables.get('users') || [];
+                if (!projects.some(project => project.id === row.project_id) || !users.some(user => user.id === row.invited_by)) {
+                    throw new Error('Cannot add project invitation because a foreign key does not exist');
                 }
             }
 
@@ -137,6 +275,10 @@ class MockMySQLPool {
                         }
                         const tasks = this.tables.get('tasks') || [];
                         this.tables.set('tasks', tasks.filter(t => t.project_id !== p.id));
+                        const members = this.tables.get('project_members') || [];
+                        this.tables.set('project_members', members.filter(member => member.project_id !== p.id));
+                        const invitations = this.tables.get('project_invitations') || [];
+                        this.tables.set('project_invitations', invitations.filter(invitation => invitation.project_id !== p.id));
                     }
                 } else if (tableName === 'columns' && affected > 0) {
                     for (const c of toDelete) {

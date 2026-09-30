@@ -107,6 +107,22 @@ describe('taskController unit tests', () => {
             expect(res.json).toHaveBeenCalledWith({ error: 'Project not found' });
         });
 
+        test('returns 400 when assignee is not a project member', async () => {
+            req.params = { projectId: 'proj-1' };
+            req.body = { title: 'Assigned task', assignedTo: 'outsider-id' };
+
+            const err = new Error('Assigned user is not a project member');
+            err.code = 'ASSIGNEE_NOT_PROJECT_MEMBER';
+            taskService.createTask.mockRejectedValue(err);
+
+            await taskController.create(req, res);
+
+            expect(res.status).toHaveBeenCalledWith(400);
+            expect(res.json).toHaveBeenCalledWith({
+                error: 'Assigned user is not a project member',
+            });
+        });
+
         test('returns 500 Internal Server Error on unexpected failure', async () => {
             req.params = { projectId: 'proj-1' };
             req.body = { title: 'Crash' };
@@ -281,6 +297,22 @@ describe('taskController unit tests', () => {
 
             expect(res.status).toHaveBeenCalledWith(404);
             expect(res.json).toHaveBeenCalledWith({ error: 'Task not found' });
+        });
+
+        test('returns 400 when updated assignee is not a project member', async () => {
+            req.params = { id: 'task-1' };
+            req.body = { assignedTo: 'outsider-id' };
+
+            const err = new Error('Assigned user is not a project member');
+            err.code = 'ASSIGNEE_NOT_PROJECT_MEMBER';
+            taskService.updateTask.mockRejectedValue(err);
+
+            await taskController.update(req, res);
+
+            expect(res.status).toHaveBeenCalledWith(400);
+            expect(res.json).toHaveBeenCalledWith({
+                error: 'Assigned user is not a project member',
+            });
         });
 
         test('returns 500 on unexpected error', async () => {
