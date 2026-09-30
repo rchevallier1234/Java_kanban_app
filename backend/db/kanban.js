@@ -328,7 +328,401 @@ class KanbanRepository {
         const [result] = await this._execute('DELETE FROM tasks WHERE id = ?', [id]);
         return (result && (result.affectedRows > 0 || result.changes > 0)) || false;
     }
+
+        async getUserByEmail(email) {
+        if (!email) {
+            return null;
+        }
+
+        const normalizedEmail =
+            email.trim().toLowerCase();
+
+        return this._get(
+            `SELECT
+                id,
+                display_name,
+                email,
+                created_at
+            FROM users
+            WHERE email = ?`,
+            [normalizedEmail],
+        );
+    }
+
+    async getProjectsForUser(userId) {
+        return this._all(
+            `SELECT DISTINCT
+                p.*,
+                CASE
+                    WHEN p.owner_id = ?
+                        THEN 'OWNER'
+                    ELSE pm.role
+                END AS current_user_role
+            FROM projects p
+            LEFT JOIN project_members pm
+                ON pm.project_id = p.id
+                AND pm.user_id = ?
+            WHERE p.owner_id = ?
+                OR pm.user_id IS NOT NULL
+            ORDER BY p.created_at ASC`,
+            [
+                userId,
+                userId,
+                userId,
+            ],
+        );
+    }
+
+    async getProjectForUser(
+        projectId,
+        userId,
+    ) {
+        return this._get(
+            `SELECT
+                p.*,
+                CASE
+                    WHEN p.owner_id = ?
+                        THEN 'OWNER'
+                    ELSE pm.role
+                END AS current_user_role
+            FROM projects p
+            LEFT JOIN project_members pm
+                ON pm.project_id = p.id
+                AND pm.user_id = ?
+            WHERE p.id = ?
+                AND (
+                    p.owner_id = ?
+                    OR pm.user_id IS NOT NULL
+                )`,
+            [
+                userId,
+                userId,
+                projectId,
+                userId,
+            ],
+        );
+    }
+
+    async isProjectOwner(
+        projectId,
+        userId,
+    ) {
+        const project = await this._get(
+            `SELECT id
+            FROM projects
+            WHERE id = ?
+                AND owner_id = ?`,
+            [
+                projectId,
+                userId,
+            ],
+        );
+
+        return Boolean(project);
+    }
+
+    async isProjectMember(
+        projectId,
+        userId,
+    ) {
+        const member = await this._get(
+            `SELECT user_id
+            FROM project_members
+            WHERE project_id = ?
+                AND user_id = ?`,
+            [
+                projectId,
+                userId,
+            ],
+        );
+
+        return Boolean(member);
+    }
+
+    async createProjectInvitation({
+        id = crypto.randomUUID(),
+        projectId,
+        email,
+        role = 'EDITOR',
+        tokenHash,
+        invitedBy,
+        expiresAt,
+    }) {
+        const normalizedEmail =
+            email.trim().toLowerCase();
+
+        await this._execute(
+            `INSERT INTO project_invitations (
+                id,
+                project_id,
+                email,
+                role,
+                token_hash,
+                invited_by,
+                expires_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+            [
+                id,
+                projectId,
+                normalizedEmail,
+                role,
+                tokenHash,
+                invitedBy,
+                toMysqlDateTime(
+                    expiresAt,
+                    this.db,
+                ),
+            ],
+        );
+
+        return this.getProjectInvitation(id);
+    }
+
+    async getProjectInvitation(id) {
+        return this._get(
+            `SELECT
+                id,
+                project_id,
+                email,
+                role,
+                token_hash,
+                invited_by,
+                expires_at,
+                accepted_at,
+                revoked_at,
+                created_at
+            FROM project_invitations
+            WHERE id = ?`,
+            [id],
+        );
+    }
+
+    async getProjectInvitationByTokenHash(
+        tokenHash,
+    ) {
+        return this._get(
+            `SELECT
+                i.id,
+                i.project_id,
+                i.email,
+                i.role,
+                i.token_hash,
+                i.invited_by,
+                i.expires_at,
+                i.accepted_at,
+                i.revoked_at,
+                i.created_at,
+                p.name AS project_name
+            FROM project_invitations i
+            INNER JOIN projects p
+                ON p.id = i.project_id
+            WHERE i.token_hash = ?`,
+            [tokenHash],
+        );
+    }
+
+    async getPendingProjectInvitation(
+        projectId,
+        email,
+    ) {
+        const normalizedEmail =
+            email.trim().toLowerCase();
+
+        return this._get(
+            `SELECT *
+            FROM project_invitations
+            WHERE project_id = ?
+                AND email = ?
+                AND accepted_at IS NULL
+                AND revoked_at IS NULL
+                AND expires_at > UTC_TIMESTAMP()
+            ORDER BY created_at DESC
+            LIMIT 1`,
+            [
+                projectId,
+                normalizedEmail,
+            ],
+        );
+    }
+
+    async revokePendingProjectInvitations(
+        projectId,
+        email,
+    ) {
+        const normalizedEmail =
+            email.trim().toLowerCase();
+
+        const [result] = await this._execute(
+            `UPDATE project_invitations
+            SET revoked_at = CURRENT_TIMESTAMP
+            WHERE project_id = ?
+                AND email = ?
+                AND accepted_at IS NULL
+                AND revoked_at IS NULL`,
+            [
+                projectId,
+                normalizedEmail,
+            ],
+        );
+
+        return (
+            result.affectedRows ||
+            result.changes ||
+            0
+        );
+    }
+
+    async markProjectInvitationAccepted(id) {
+        const [result] = await this._execute(
+            `UPDATE project_invitations
+            SET accepted_at = CURRENT_TIMESTAMP
+            WHERE id = ?
+                AND accepted_at IS NULL
+                AND revoked_at IS NULL`,
+            [id],
+        );
+
+        return Boolean(
+            result &&
+            (
+                result.affectedRows > 0 ||
+                result.changes > 0
+            ),
+        );
+    }
+
+    async addProjectMember({
+        projectId,
+        userId,
+        role = 'EDITOR',
+    }) {
+        await this._execute(
+            `INSERT INTO project_members (
+                project_id,
+                user_id,
+                role
+            ) VALUES (?, ?, ?)
+            ON DUPLICATE KEY UPDATE
+                role = ?`,
+            [
+                projectId,
+                userId,
+                role,
+                role,
+            ],
+        );
+
+        return this.getProjectMember(
+            projectId,
+            userId,
+        );
+    }
+
+    async getProjectMember(
+        projectId,
+        userId,
+    ) {
+        return this._get(
+            `SELECT
+                pm.project_id,
+                pm.user_id,
+                pm.role,
+                pm.joined_at,
+                u.email,
+                u.display_name
+            FROM project_members pm
+            INNER JOIN users u
+                ON u.id = pm.user_id
+            WHERE pm.project_id = ?
+                AND pm.user_id = ?`,
+            [
+                projectId,
+                userId,
+            ],
+        );
+    }
+
+    async getProjectMembers(projectId) {
+        return this._all(
+            `SELECT
+                u.id,
+                u.email,
+                u.display_name,
+                'OWNER' AS role,
+                p.created_at AS joined_at
+            FROM projects p
+            INNER JOIN users u
+                ON u.id = p.owner_id
+            WHERE p.id = ?
+
+            UNION ALL
+
+            SELECT
+                u.id,
+                u.email,
+                u.display_name,
+                pm.role,
+                pm.joined_at
+            FROM project_members pm
+            INNER JOIN users u
+                ON u.id = pm.user_id
+            WHERE pm.project_id = ?
+
+            ORDER BY role DESC, joined_at ASC`,
+            [
+                projectId,
+                projectId,
+            ],
+        );
+    }
+
+    async removeProjectMember(
+        projectId,
+        userId,
+    ) {
+        const [result] = await this._execute(
+            `DELETE FROM project_members
+            WHERE project_id = ?
+                AND user_id = ?`,
+            [
+                projectId,
+                userId,
+            ],
+        );
+
+        return Boolean(
+            result &&
+            (
+                result.affectedRows > 0 ||
+                result.changes > 0
+            ),
+        );
+    }
+
+    async unassignProjectMemberTasks(
+        projectId,
+        userId,
+    ) {
+        const [result] = await this._execute(
+            `UPDATE tasks
+            SET assigned_to = NULL
+            WHERE project_id = ?
+                AND assigned_to = ?`,
+            [
+                projectId,
+                userId,
+            ],
+        );
+
+        return (
+            result.affectedRows ||
+            result.changes ||
+            0
+        );
+    }
 }
+
+
 
 module.exports = {
     DEFAULT_COLUMNS,

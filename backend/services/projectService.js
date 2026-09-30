@@ -1,25 +1,65 @@
 const db = require('../db');
-const { KanbanRepository } = require('../db/kanban');
+const {
+    KanbanRepository,
+} = require('../db/kanban');
+
+const VALID_PRIORITIES = [
+    'LOW',
+    'MEDIUM',
+    'HIGH',
+    'URGENT',
+];
 
 function getKanbanRepo() {
-    return new KanbanRepository(db.getPool());
+    return new KanbanRepository(
+        db.getPool(),
+    );
 }
 
-async function createProject(userId, { name, description = null }, repo = getKanbanRepo()) {
-    if (!name || typeof name !== 'string' || name.trim() === '') {
-        const error = new Error('Project name is required and must be non-empty');
-        error.code = 'INVALID_NAME';
-        throw error;
+function createError(code, message) {
+    const error = new Error(message);
+    error.code = code;
+
+    return error;
+}
+
+async function createProject(
+    userId,
+    {
+        name,
+        description = null,
+    },
+    repo = getKanbanRepo(),
+) {
+    if (
+        !name ||
+        typeof name !== 'string' ||
+        name.trim() === ''
+    ) {
+        throw createError(
+            'INVALID_NAME',
+            'Project name is required and must be non-empty',
+        );
     }
 
-    if (description !== null && description !== undefined && typeof description !== 'string') {
-        const error = new Error('Project description must be a string if provided');
-        error.code = 'INVALID_DESCRIPTION';
-        throw error;
+    if (
+        description !== null &&
+        description !== undefined &&
+        typeof description !== 'string'
+    ) {
+        throw createError(
+            'INVALID_DESCRIPTION',
+            'Project description must be a string if provided',
+        );
     }
 
     const trimmedName = name.trim();
-    const cleanDescription = description !== null && description !== undefined ? description.trim() : null;
+
+    const cleanDescription =
+        description !== null &&
+        description !== undefined
+            ? description.trim()
+            : null;
 
     const project = await repo.createProject({
         name: trimmedName,
@@ -28,20 +68,43 @@ async function createProject(userId, { name, description = null }, repo = getKan
         withDefaultColumns: true,
     });
 
-    return project;
+    return {
+        ...project,
+        current_user_role: 'OWNER',
+    };
 }
 
-async function getProjects(userId, repo = getKanbanRepo()) {
-    return repo.getProjectsByOwner(userId);
+async function getProjects(
+    userId,
+    repo = getKanbanRepo(),
+) {
+    if (
+        typeof userId !== 'string' ||
+        userId.trim() === ''
+    ) {
+        throw createError(
+            'AUTHENTICATION_REQUIRED',
+            'Authentication required',
+        );
+    }
+
+    return repo.getProjectsForUser(userId);
 }
 
-const VALID_PRIORITIES = ['LOW', 'MEDIUM', 'HIGH', 'URGENT'];
-
-async function getProjectById(userId, projectId, filters = {}, repo) {
+async function getProjectById(
+    userId,
+    projectId,
+    filters = {},
+    repo,
+) {
     let actualFilters = filters;
     let actualRepo = repo;
 
-    if (filters && typeof filters.getProject === 'function') {
+    if (
+        filters &&
+        typeof filters.getProject ===
+            'function'
+    ) {
         actualRepo = filters;
         actualFilters = {};
     }
@@ -50,53 +113,117 @@ async function getProjectById(userId, projectId, filters = {}, repo) {
         actualRepo = getKanbanRepo();
     }
 
-    if (!projectId || typeof projectId !== 'string') {
-        const error = new Error('Project ID is required');
-        error.code = 'INVALID_PROJECT_ID';
-        throw error;
+    if (
+        !projectId ||
+        typeof projectId !== 'string'
+    ) {
+        throw createError(
+            'INVALID_PROJECT_ID',
+            'Project ID is required',
+        );
     }
 
-    const project = await actualRepo.getProject(projectId);
+    const project =
+        await actualRepo.getProjectForUser(
+            projectId,
+            userId,
+        );
 
-    if (!project || project.owner_id !== userId) {
-        const error = new Error('Project not found');
-        error.code = 'PROJECT_NOT_FOUND';
-        throw error;
+    if (!project) {
+        throw createError(
+            'PROJECT_NOT_FOUND',
+            'Project not found',
+        );
     }
 
     const sanitizedFilters = {};
+
     if (actualFilters.priority) {
-        const p = typeof actualFilters.priority === 'string' ? actualFilters.priority.toUpperCase() : '';
-        if (!VALID_PRIORITIES.includes(p)) {
-            const error = new Error(`Priority filter must be one of: ${VALID_PRIORITIES.join(', ')}`);
-            error.code = 'INVALID_PRIORITY_FILTER';
-            throw error;
+        const priority =
+            typeof actualFilters.priority ===
+            'string'
+                ? actualFilters.priority
+                    .toUpperCase()
+                : '';
+
+        if (
+            !VALID_PRIORITIES.includes(
+                priority,
+            )
+        ) {
+            throw createError(
+                'INVALID_PRIORITY_FILTER',
+                `Priority filter must be one of: ${VALID_PRIORITIES.join(', ')}`,
+            );
         }
-        sanitizedFilters.priority = p;
+
+        sanitizedFilters.priority =
+            priority;
     }
 
-    const rawDueDate = actualFilters.due_date || actualFilters.dueDate;
+    const rawDueDate =
+        actualFilters.due_date ||
+        actualFilters.dueDate;
+
     if (rawDueDate) {
-        if (typeof rawDueDate !== 'string' || isNaN(new Date(rawDueDate).getTime())) {
-            const error = new Error('Due date filter must be a valid date string');
-            error.code = 'INVALID_DUE_DATE_FILTER';
-            throw error;
+        if (
+            typeof rawDueDate !==
+                'string' ||
+            Number.isNaN(
+                new Date(
+                    rawDueDate,
+                ).getTime(),
+            )
+        ) {
+            throw createError(
+                'INVALID_DUE_DATE_FILTER',
+                'Due date filter must be a valid date string',
+            );
         }
-        sanitizedFilters.due_date = rawDueDate;
+
+        sanitizedFilters.due_date =
+            rawDueDate;
     }
 
-    const columns = await actualRepo.getColumnsByProject(projectId);
-    const tasks = await actualRepo.getTasksByProject(projectId, sanitizedFilters);
+    const columns =
+        await actualRepo
+            .getColumnsByProject(
+                projectId,
+            );
 
-    const columnsWithTasks = columns.map(col => ({
-        ...col,
-        tasks: tasks.filter(task => task.column_id === col.id),
-    }));
+    const tasks =
+        await actualRepo
+            .getTasksByProject(
+                projectId,
+                sanitizedFilters,
+            );
+
+    const members =
+        await actualRepo
+            .getProjectMembers(
+                projectId,
+            );
+
+    const columnsWithTasks =
+        columns.map(function (column) {
+            return {
+                ...column,
+                tasks: tasks.filter(
+                    function (task) {
+                        return (
+                            task.column_id ===
+                            column.id
+                        );
+                    },
+                ),
+            };
+        });
 
     return {
         ...project,
         columns: columnsWithTasks,
         tasks,
+        members,
     };
 }
 

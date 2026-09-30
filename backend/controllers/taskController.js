@@ -35,6 +35,7 @@ async function create(req, res) {
             error.code === 'INVALID_DUE_DATE' ||
             error.code === 'PAST_DUE_DATE' ||
             error.code === 'INVALID_ASSIGNEE' ||
+            error.code === 'ASSIGNEE_NOT_PROJECT_MEMBER' ||
             error.code === 'USER_NOT_FOUND'
         ) {
             return res.status(400).json({
@@ -136,6 +137,7 @@ async function update(req, res) {
             error.code === 'INVALID_DUE_DATE' ||
             error.code === 'PAST_DUE_DATE' ||
             error.code === 'INVALID_ASSIGNEE' ||
+            error.code === 'ASSIGNEE_NOT_PROJECT_MEMBER' ||
             error.code === 'USER_NOT_FOUND'
         ) {
             return res.status(400).json({

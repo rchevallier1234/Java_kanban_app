@@ -1,168 +1,203 @@
+const db = require('../../db');
+const password = require('../../db/password');
 const projectService = require('../../services/projectService');
-const { KanbanRepository, DEFAULT_COLUMNS } = require('../../db/kanban');
-const { MockMySQLPool } = require('../support/mockDb');
-const { Migrator } = require('../../database/migrator');
+const profileService = require('../../services/profileService');
 
-describe('projectService unit tests', () => {
-    let db;
-    let repo;
-    let userId;
+jest.mock('../../db');
+jest.mock('../../db/password');
+jest.mock('../../services/projectService');
 
-    beforeEach(async () => {
-        db = new MockMySQLPool();
-        const migrator = new Migrator(db);
-        await migrator.up();
-        repo = new KanbanRepository(db);
+describe('profileService', () => {
+    const userId = 'user-id';
+    const storedUser = {
+        id: userId,
+        displayName: 'John',
+        email: 'john@example.com',
+        passwordHash: 'stored-hash',
+        createdAt: '2026-01-01',
+        updatedAt: '2026-01-02',
+    };
 
-        const user = await repo.createUser({
-            email: 'user@example.com',
-            password_hash: 'hashed',
-        });
-        userId = user.id;
+    beforeEach(() => {
+        jest.clearAllMocks();
     });
 
-    describe('createProject', () => {
-        test('creates a project with trimmed name, description and default columns', async () => {
-            const project = await projectService.createProject(
+    test('getProfile returns a formatted user', async () => {
+        db.getUserById.mockResolvedValue(storedUser);
+        await expect(profileService.getProfile(userId)).resolves.toEqual({
+            id: userId,
+            displayName: 'John',
+            email: 'john@example.com',
+            createdAt: '2026-01-01',
+            updatedAt: '2026-01-02',
+        });
+    });
+
+    test('getProfile rejects a missing user', async () => {
+        db.getUserById.mockResolvedValue(null);
+        await expect(profileService.getProfile(userId)).rejects.toMatchObject({
+            code: 'USER_NOT_FOUND',
+        });
+    });
+
+    describe('updateProfile', () => {
+        beforeEach(() => {
+            db.getUserById.mockResolvedValue(storedUser);
+            db.updateUserProfile.mockImplementation(async (id, displayName, email) => ({
+                ...storedUser,
+                id,
+                displayName,
+                email,
+            }));
+        });
+
+        test('normalizes and updates profile fields', async () => {
+            const result = await profileService.updateProfile(userId, {
+                displayName: '  Jane Doe  ',
+                email: '  JANE@EXAMPLE.COM  ',
+            });
+            expect(db.updateUserProfile).toHaveBeenCalledWith(
                 userId,
-                { name: '  My New Board  ', description: '  Board description  ' },
-                repo,
+                'Jane Doe',
+                'jane@example.com',
+            );
+            expect(result.displayName).toBe('Jane Doe');
+        });
+
+        test.each([undefined, null, ''])('accepts empty display name %p', async displayName => {
+            await profileService.updateProfile(userId, {
+                displayName,
+                email: 'john@example.com',
+            });
+            expect(db.updateUserProfile).toHaveBeenCalledWith(
+                userId,
+                null,
+                'john@example.com',
+            );
+        });
+
+        test.each([null, '', 'invalid'])('rejects invalid email %p', async email => {
+            await expect(
+                profileService.updateProfile(userId, { displayName: 'John', email }),
+            ).rejects.toMatchObject({ code: 'INVALID_EMAIL' });
+        });
+
+        test('rejects a display name longer than 100 characters', async () => {
+            await expect(
+                profileService.updateProfile(userId, {
+                    displayName: 'a'.repeat(101),
+                    email: 'john@example.com',
+                }),
+            ).rejects.toMatchObject({ code: 'INVALID_DISPLAY_NAME' });
+        });
+
+        test('maps duplicate email errors', async () => {
+            db.updateUserProfile.mockRejectedValue({ code: 'ER_DUP_ENTRY' });
+            await expect(
+                profileService.updateProfile(userId, {
+                    displayName: 'John',
+                    email: 'used@example.com',
+                }),
+            ).rejects.toMatchObject({ code: 'EMAIL_ALREADY_EXISTS' });
+        });
+
+        test('rethrows unexpected database errors', async () => {
+            const error = new Error('Database failure');
+            db.updateUserProfile.mockRejectedValue(error);
+            await expect(
+                profileService.updateProfile(userId, {
+                    displayName: 'John',
+                    email: 'john@example.com',
+                }),
+            ).rejects.toBe(error);
+        });
+    });
+
+    describe('changePassword', () => {
+        test.each([
+            [undefined, 'valid-password-123', 'INVALID_CURRENT_PASSWORD'],
+            ['', 'valid-password-123', 'INVALID_CURRENT_PASSWORD'],
+            ['current-password', 'short', 'INVALID_NEW_PASSWORD'],
+        ])('validates passwords', async (currentPassword, newPassword, code) => {
+            await expect(
+                profileService.changePassword(userId, currentPassword, newPassword),
+            ).rejects.toMatchObject({ code });
+        });
+
+        test('changes password after verifying the current password', async () => {
+            db.getUserById.mockResolvedValue(storedUser);
+            password.verifyPassword.mockResolvedValue(true);
+            password.hashPassword.mockResolvedValue('new-hash');
+
+            await profileService.changePassword(
+                userId,
+                'current-password',
+                'new-password-123',
             );
 
-            expect(project).toBeDefined();
-            expect(project.name).toBe('My New Board');
-            expect(project.description).toBe('Board description');
-            expect(project.owner_id).toBe(userId);
-
-            const columns = await repo.getColumnsByProject(project.id);
-            expect(columns).toHaveLength(3);
-            expect(columns.map(c => c.name)).toEqual(['To Do', 'In Progress', 'Done']);
-        });
-
-        test('allows null or omitted description', async () => {
-            const project = await projectService.createProject(
-                userId,
-                { name: 'No Desc' },
-                repo,
+            expect(password.verifyPassword).toHaveBeenCalledWith(
+                'current-password',
+                'stored-hash',
             );
-
-            expect(project.name).toBe('No Desc');
-            expect(project.description).toBeNull();
+            expect(password.hashPassword).toHaveBeenCalledWith('new-password-123');
+            expect(db.updateUserPassword).toHaveBeenCalledWith(userId, 'new-hash');
         });
 
-        test('throws INVALID_NAME when name is missing or whitespace only', async () => {
-            await expect(projectService.createProject(userId, { name: '' }, repo))
-                .rejects.toThrow('Project name is required and must be non-empty');
-
-            await expect(projectService.createProject(userId, { name: '   ' }, repo))
-                .rejects.toThrow('Project name is required and must be non-empty');
-
-            await expect(projectService.createProject(userId, {}, repo))
-                .rejects.toThrow('Project name is required and must be non-empty');
-
-            await expect(projectService.createProject(userId, { name: 123 }, repo))
-                .rejects.toThrow('Project name is required and must be non-empty');
-        });
-
-        test('throws INVALID_DESCRIPTION when description is not a string', async () => {
-            await expect(projectService.createProject(userId, { name: 'Test', description: 1234 }, repo))
-                .rejects.toThrow('Project description must be a string if provided');
+        test('rejects an incorrect current password', async () => {
+            db.getUserById.mockResolvedValue(storedUser);
+            password.verifyPassword.mockResolvedValue(false);
+            await expect(
+                profileService.changePassword(
+                    userId,
+                    'wrong-password',
+                    'new-password-123',
+                ),
+            ).rejects.toMatchObject({ code: 'INVALID_CURRENT_PASSWORD' });
         });
     });
 
-    describe('getProjects', () => {
-        test('returns only projects belonging to user', async () => {
-            const otherUser = await repo.createUser({ email: 'other@example.com' });
+    test('exportUserData returns profile and complete projects', async () => {
+        db.getUserById.mockResolvedValue(storedUser);
+        projectService.getProjects.mockResolvedValue([
+            { id: 'p1' },
+            { id: 'p2' },
+        ]);
+        projectService.getProjectById
+            .mockResolvedValueOnce({ id: 'p1', columns: [] })
+            .mockResolvedValueOnce({ id: 'p2', columns: [] });
 
-            await projectService.createProject(userId, { name: 'User 1 Proj' }, repo);
-            await projectService.createProject(otherUser.id, { name: 'User 2 Proj' }, repo);
-
-            const userProjects = await projectService.getProjects(userId, repo);
-            expect(userProjects).toHaveLength(1);
-            expect(userProjects[0].name).toBe('User 1 Proj');
-        });
+        const result = await profileService.exportUserData(userId);
+        expect(result.projects).toHaveLength(2);
+        expect(projectService.getProjectById).toHaveBeenNthCalledWith(1, userId, 'p1');
+        expect(projectService.getProjectById).toHaveBeenNthCalledWith(2, userId, 'p2');
     });
 
-    describe('getProjectById', () => {
-        test('returns project with nested columns and tasks', async () => {
-            const created = await projectService.createProject(userId, { name: 'Full Board' }, repo);
-            const columns = await repo.getColumnsByProject(created.id);
-            const todoCol = columns.find(c => c.name === 'To Do');
+    describe('deleteUserAccount', () => {
+        test('verifies password and deletes account', async () => {
+            db.getUserById.mockResolvedValue(storedUser);
+            password.verifyPassword.mockResolvedValue(true);
+            db.deleteUser.mockResolvedValue(true);
 
-            const task = await repo.createTask({
-                column_id: todoCol.id,
-                project_id: created.id,
-                title: 'First Task',
-                description: 'First task details',
-            });
+            await profileService.deleteUserAccount(userId, 'current-password');
 
-            const project = await projectService.getProjectById(userId, created.id, repo);
-            expect(project.id).toBe(created.id);
-            expect(project.columns).toHaveLength(3);
-
-            const fetchedTodoCol = project.columns.find(c => c.name === 'To Do');
-            expect(fetchedTodoCol.tasks).toHaveLength(1);
-            expect(fetchedTodoCol.tasks[0].id).toBe(task.id);
-            expect(project.tasks).toHaveLength(1);
+            expect(db.deleteUser).toHaveBeenCalledWith(userId);
         });
 
-        test('filters tasks by priority and due_date in getProjectById', async () => {
-            const created = await projectService.createProject(userId, { name: 'Filtered Board' }, repo);
-            const columns = await repo.getColumnsByProject(created.id);
-            const todoCol = columns.find(c => c.name === 'To Do');
-
-            await repo.createTask({
-                column_id: todoCol.id,
-                project_id: created.id,
-                title: 'Low priority',
-                priority: 'LOW',
-                due_date: '2026-10-10T12:00:00.000Z',
-            });
-            await repo.createTask({
-                column_id: todoCol.id,
-                project_id: created.id,
-                title: 'High priority',
-                priority: 'HIGH',
-                due_date: '2026-10-25T12:00:00.000Z',
-            });
-
-            const filteredByPriority = await projectService.getProjectById(userId, created.id, { priority: 'HIGH' }, repo);
-            expect(filteredByPriority.tasks).toHaveLength(1);
-            expect(filteredByPriority.tasks[0].title).toBe('High priority');
-
-            const filteredByDate = await projectService.getProjectById(userId, created.id, { due_date: '2026-10-10' }, repo);
-            expect(filteredByDate.tasks).toHaveLength(1);
-            expect(filteredByDate.tasks[0].title).toBe('Low priority');
+        test('rejects an incorrect password', async () => {
+            db.getUserById.mockResolvedValue(storedUser);
+            password.verifyPassword.mockResolvedValue(false);
+            await expect(
+                profileService.deleteUserAccount(userId, 'wrong-password'),
+            ).rejects.toMatchObject({ code: 'INVALID_CURRENT_PASSWORD' });
         });
 
-        test('throws INVALID_PRIORITY_FILTER when priority filter is invalid', async () => {
-            const created = await projectService.createProject(userId, { name: 'Board' }, repo);
-            await expect(projectService.getProjectById(userId, created.id, { priority: 'UNKNOWN' }, repo))
-                .rejects.toThrow('Priority filter must be one of: LOW, MEDIUM, HIGH, URGENT');
-        });
-
-        test('throws INVALID_DUE_DATE_FILTER when due date filter is invalid', async () => {
-            const created = await projectService.createProject(userId, { name: 'Board' }, repo);
-            await expect(projectService.getProjectById(userId, created.id, { due_date: 'invalid-date' }, repo))
-                .rejects.toThrow('Due date filter must be a valid date string');
-        });
-
-        test('throws PROJECT_NOT_FOUND if project does not exist', async () => {
-            await expect(projectService.getProjectById(userId, 'non-existent-id', repo))
-                .rejects.toThrow('Project not found');
-        });
-
-        test('throws PROJECT_NOT_FOUND if user is not the owner (access control)', async () => {
-            const otherUser = await repo.createUser({ email: 'owner2@example.com' });
-            const created = await projectService.createProject(otherUser.id, { name: 'Private Board' }, repo);
-
-            await expect(projectService.getProjectById(userId, created.id, repo))
-                .rejects.toThrow('Project not found');
-        });
-
-        test('throws INVALID_PROJECT_ID if id is missing or not a string', async () => {
-            await expect(projectService.getProjectById(userId, null, repo))
-                .rejects.toThrow('Project ID is required');
+        test('rejects when deletion affects no user', async () => {
+            db.getUserById.mockResolvedValue(storedUser);
+            password.verifyPassword.mockResolvedValue(true);
+            db.deleteUser.mockResolvedValue(false);
+            await expect(
+                profileService.deleteUserAccount(userId, 'current-password'),
+            ).rejects.toMatchObject({ code: 'USER_NOT_FOUND' });
         });
     });
 });

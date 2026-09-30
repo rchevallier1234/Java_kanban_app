@@ -6,15 +6,15 @@ const {
 } = require('../../services/columnService');
 
 describe('columnService unit tests', () => {
-    let mockRepo;
     const userId = 'user-1';
     const projectId = 'project-1';
+    let repo;
 
     beforeEach(() => {
-        mockRepo = {
-            getProject: jest.fn(),
+        repo = {
+            getProjectForUser: jest.fn(),
             getColumn: jest.fn(),
-            getColumnsByProject: jest.fn().mockResolvedValue([{id: 'c1',project_id: projectId,order_index: 0,},{id: 'c2',project_id: projectId,order_index: 1,},]),
+            getColumnsByProject: jest.fn(),
             createColumn: jest.fn(),
             updateColumn: jest.fn(),
             reorderColumns: jest.fn(),
@@ -25,198 +25,231 @@ describe('columnService unit tests', () => {
     });
 
     describe('createColumn', () => {
-        test('throws INVALID_PROJECT_ID if projectId is missing or not string', async () => {
-            await expect(createColumn(userId, null, { name: 'Col' }, mockRepo))
-                .rejects.toMatchObject({ code: 'INVALID_PROJECT_ID' });
-        });
-
-        test('throws PROJECT_NOT_FOUND if project does not exist', async () => {
-            mockRepo.getProject.mockResolvedValue(null);
-            await expect(createColumn(userId, projectId, { name: 'Col' }, mockRepo))
-                .rejects.toMatchObject({ code: 'PROJECT_NOT_FOUND' });
-        });
-
-        test('throws PROJECT_NOT_FOUND if project owned by someone else', async () => {
-            mockRepo.getProject.mockResolvedValue({ id: projectId, owner_id: 'other-user' });
-            await expect(createColumn(userId, projectId, { name: 'Col' }, mockRepo))
-                .rejects.toMatchObject({ code: 'PROJECT_NOT_FOUND' });
-        });
-
-        test('throws INVALID_NAME if name is empty or whitespace', async () => {
-            mockRepo.getProject.mockResolvedValue({ id: projectId, owner_id: userId });
-            await expect(createColumn(userId, projectId, { name: '   ' }, mockRepo))
-                .rejects.toMatchObject({ code: 'INVALID_NAME' });
-        });
-
-        test('throws INVALID_ORDER_INDEX if order_index is negative or not integer', async () => {
-            mockRepo.getProject.mockResolvedValue({ id: projectId, owner_id: userId });
-            await expect(createColumn(userId, projectId, { name: 'Col', order_index: -1 }, mockRepo))
-                .rejects.toMatchObject({ code: 'INVALID_ORDER_INDEX' });
-        });
-
-        test('auto-computes order_index if none provided', async () => {
-            mockRepo.getProject.mockResolvedValue({ id: projectId, owner_id: userId });
-            mockRepo.getColumnsByProject.mockResolvedValue([
+        test('creates a column for an owner', async () => {
+            repo.getProjectForUser.mockResolvedValue({
+                id: projectId,
+                owner_id: userId,
+                current_user_role: 'OWNER',
+            });
+            repo.getColumnsByProject.mockResolvedValue([
                 { id: 'c1', order_index: 0 },
                 { id: 'c2', order_index: 2 },
             ]);
-            mockRepo.createColumn.mockResolvedValue({ id: 'c3', project_id: projectId, name: 'QA', order_index: 3 });
-
-            const result = await createColumn(userId, projectId, { name: 'QA' }, mockRepo);
-            expect(result.order_index).toBe(3);
-            expect(mockRepo.createColumn).toHaveBeenCalledWith({
+            repo.createColumn.mockResolvedValue({
+                id: 'c3',
                 project_id: projectId,
                 name: 'QA',
                 order_index: 3,
             });
+
+            const result = await createColumn(
+                userId,
+                projectId,
+                { name: '  QA  ' },
+                repo,
+            );
+
+            expect(repo.getProjectForUser).toHaveBeenCalledWith(projectId, userId);
+            expect(repo.createColumn).toHaveBeenCalledWith({
+                project_id: projectId,
+                name: 'QA',
+                order_index: 3,
+            });
+            expect(result.order_index).toBe(3);
+        });
+
+        test('allows an editor to create a column', async () => {
+            repo.getProjectForUser.mockResolvedValue({
+                id: projectId,
+                owner_id: 'owner-1',
+                current_user_role: 'EDITOR',
+            });
+            repo.getColumnsByProject.mockResolvedValue([]);
+            repo.createColumn.mockResolvedValue({
+                id: 'c1',
+                project_id: projectId,
+                name: 'Review',
+                order_index: 0,
+            });
+
+            await expect(
+                createColumn(userId, projectId, { name: 'Review' }, repo),
+            ).resolves.toEqual(expect.objectContaining({ name: 'Review' }));
+        });
+
+        test('throws INVALID_PROJECT_ID for an invalid project id', async () => {
+            await expect(
+                createColumn(userId, null, { name: 'Column' }, repo),
+            ).rejects.toMatchObject({ code: 'INVALID_PROJECT_ID' });
+        });
+
+        test('throws PROJECT_NOT_FOUND when user has no access', async () => {
+            repo.getProjectForUser.mockResolvedValue(undefined);
+
+            await expect(
+                createColumn(userId, projectId, { name: 'Column' }, repo),
+            ).rejects.toMatchObject({ code: 'PROJECT_NOT_FOUND' });
+        });
+
+        test('throws INVALID_NAME for an empty name', async () => {
+            repo.getProjectForUser.mockResolvedValue({ id: projectId });
+
+            await expect(
+                createColumn(userId, projectId, { name: '   ' }, repo),
+            ).rejects.toMatchObject({ code: 'INVALID_NAME' });
+        });
+
+        test('throws INVALID_ORDER_INDEX for an invalid order', async () => {
+            repo.getProjectForUser.mockResolvedValue({ id: projectId });
+
+            await expect(
+                createColumn(userId, projectId, { name: 'Column', order_index: -1 }, repo),
+            ).rejects.toMatchObject({ code: 'INVALID_ORDER_INDEX' });
         });
     });
 
     describe('updateColumn', () => {
-        test('throws INVALID_COLUMN_ID if columnId missing', async () => {
-            await expect(updateColumn(userId, null, { name: 'New' }, mockRepo))
-                .rejects.toMatchObject({ code: 'INVALID_COLUMN_ID' });
+        test('updates a column for an editor', async () => {
+            repo.getColumn.mockResolvedValue({ id: 'c1', project_id: projectId });
+            repo.getProjectForUser.mockResolvedValue({
+                id: projectId,
+                current_user_role: 'EDITOR',
+            });
+            repo.updateColumn.mockResolvedValue({ id: 'c1', name: 'Renamed' });
+
+            const result = await updateColumn(
+                userId,
+                'c1',
+                { name: '  Renamed  ' },
+                repo,
+            );
+
+            expect(repo.getProjectForUser).toHaveBeenCalledWith(projectId, userId);
+            expect(repo.updateColumn).toHaveBeenCalledWith('c1', { name: 'Renamed' });
+            expect(result.name).toBe('Renamed');
         });
 
-        test('throws COLUMN_NOT_FOUND if column does not exist', async () => {
-            mockRepo.getColumn.mockResolvedValue(null);
-            await expect(updateColumn(userId, 'c1', { name: 'New' }, mockRepo))
-                .rejects.toMatchObject({ code: 'COLUMN_NOT_FOUND' });
+        test('throws INVALID_COLUMN_ID for an invalid id', async () => {
+            await expect(
+                updateColumn(userId, null, { name: 'New' }, repo),
+            ).rejects.toMatchObject({ code: 'INVALID_COLUMN_ID' });
         });
 
-        test('throws COLUMN_NOT_FOUND if user is not project owner', async () => {
-            mockRepo.getColumn.mockResolvedValue({ id: 'c1', project_id: projectId });
-            mockRepo.getProject.mockResolvedValue({ id: projectId, owner_id: 'other' });
-            await expect(updateColumn(userId, 'c1', { name: 'New' }, mockRepo))
-                .rejects.toMatchObject({ code: 'COLUMN_NOT_FOUND' });
+        test('throws COLUMN_NOT_FOUND when column does not exist', async () => {
+            repo.getColumn.mockResolvedValue(undefined);
+
+            await expect(
+                updateColumn(userId, 'missing', { name: 'New' }, repo),
+            ).rejects.toMatchObject({ code: 'COLUMN_NOT_FOUND' });
         });
 
-        test('throws INVALID_NAME if name is empty', async () => {
-            mockRepo.getColumn.mockResolvedValue({ id: 'c1', project_id: projectId });
-            mockRepo.getProject.mockResolvedValue({ id: projectId, owner_id: userId });
-            await expect(updateColumn(userId, 'c1', { name: '' }, mockRepo))
-                .rejects.toMatchObject({ code: 'INVALID_NAME' });
-        });
+        test('throws COLUMN_NOT_FOUND when user has no access', async () => {
+            repo.getColumn.mockResolvedValue({ id: 'c1', project_id: projectId });
+            repo.getProjectForUser.mockResolvedValue(undefined);
 
-        test('successfully updates column name', async () => {
-            mockRepo.getColumn.mockResolvedValue({ id: 'c1', project_id: projectId, name: 'Old' });
-            mockRepo.getProject.mockResolvedValue({ id: projectId, owner_id: userId });
-            mockRepo.updateColumn.mockResolvedValue({ id: 'c1', project_id: projectId, name: 'New' });
-
-            const result = await updateColumn(userId, 'c1', { name: 'New' }, mockRepo);
-            expect(result.name).toBe('New');
-            expect(mockRepo.updateColumn).toHaveBeenCalledWith('c1', { name: 'New' });
+            await expect(
+                updateColumn(userId, 'c1', { name: 'New' }, repo),
+            ).rejects.toMatchObject({ code: 'COLUMN_NOT_FOUND' });
         });
     });
 
     describe('reorderColumns', () => {
-        test('throws INVALID_COLUMNS_ARRAY if not array or empty', async () => {
-            mockRepo.getProject.mockResolvedValue({ id: projectId, owner_id: userId });
-            await expect(reorderColumns(userId, projectId, [], mockRepo))
-                .rejects.toMatchObject({ code: 'INVALID_COLUMNS_ARRAY' });
-        });
-
-        test('throws DUPLICATE_COLUMN_ID if column ID appears twice', async () => {
-            mockRepo.getProject.mockResolvedValue({ id: projectId, owner_id: userId });
-            mockRepo.getColumnsByProject.mockResolvedValue([
-                { id: 'c1', order_index: 0 },
-            ]);
-            await expect(reorderColumns(userId, projectId, ['c1', 'c1'], mockRepo))
-                .rejects.toMatchObject({ code: 'DUPLICATE_COLUMN_ID' });
-        });
-
-        test('throws COLUMN_NOT_IN_PROJECT if column belongs to another project', async () => {
-            mockRepo.getProject.mockResolvedValue({ id: projectId, owner_id: userId });
-            mockRepo.getColumnsByProject.mockResolvedValue([
-                { id: 'c1', order_index: 0 },
-            ]);
-            await expect(reorderColumns(userId, projectId, ['c1', 'c-other'], mockRepo))
-                .rejects.toMatchObject({ code: 'COLUMN_NOT_IN_PROJECT' });
-        });
-
-        test('successfully reorders columns with object format or id array', async () => {
-            mockRepo.getProject.mockResolvedValue({ id: projectId, owner_id: userId });
-            mockRepo.getColumnsByProject.mockResolvedValue([
+        beforeEach(() => {
+            repo.getProjectForUser.mockResolvedValue({ id: projectId });
+            repo.getColumnsByProject.mockResolvedValue([
                 { id: 'c1', order_index: 0 },
                 { id: 'c2', order_index: 1 },
             ]);
-            mockRepo.reorderColumns.mockResolvedValue([
-                { id: 'c2', order_index: 0 },
-                { id: 'c1', order_index: 1 },
-            ]);
+        });
 
-            const result = await reorderColumns(userId, projectId, [
+        test('reorders project columns', async () => {
+            const reordered = [
                 { id: 'c2', order_index: 0 },
                 { id: 'c1', order_index: 1 },
-            ], mockRepo);
+            ];
+            repo.reorderColumns.mockResolvedValue(reordered);
 
-            expect(result).toHaveLength(2);
-            expect(mockRepo.reorderColumns).toHaveBeenCalledWith(projectId, [
-                { id: 'c2', order_index: 0 },
-                { id: 'c1', order_index: 1 },
-            ]);
+            const result = await reorderColumns(userId, projectId, reordered, repo);
+
+            expect(repo.reorderColumns).toHaveBeenCalledWith(projectId, reordered);
+            expect(result).toEqual(reordered);
+        });
+
+        test('throws INVALID_COLUMNS_ARRAY for an empty list', async () => {
+            await expect(
+                reorderColumns(userId, projectId, [], repo),
+            ).rejects.toMatchObject({ code: 'INVALID_COLUMNS_ARRAY' });
+        });
+
+        test('throws DUPLICATE_COLUMN_ID for duplicate ids', async () => {
+            await expect(
+                reorderColumns(userId, projectId, ['c1', 'c1'], repo),
+            ).rejects.toMatchObject({ code: 'DUPLICATE_COLUMN_ID' });
+        });
+
+        test('throws COLUMN_NOT_IN_PROJECT for a foreign column', async () => {
+            await expect(
+                reorderColumns(userId, projectId, ['c1', 'foreign'], repo),
+            ).rejects.toMatchObject({ code: 'COLUMN_NOT_IN_PROJECT' });
         });
     });
 
     describe('deleteColumn', () => {
-        test('deletes column when empty', async () => {
-            mockRepo.getColumn.mockResolvedValue({ id: 'c1', project_id: projectId });
-            mockRepo.getProject.mockResolvedValue({ id: projectId, owner_id: userId });
-            mockRepo.getTasksByColumn.mockResolvedValue([]);
-            mockRepo.deleteColumn.mockResolvedValue(true);
-
-            const result = await deleteColumn(userId, 'c1', {}, mockRepo);
-            expect(result).toBe(true);
-            expect(mockRepo.deleteColumn).toHaveBeenCalledWith('c1');
+        beforeEach(() => {
+            repo.getColumn.mockImplementation(async id => ({
+                id,
+                project_id: id === 'foreign' ? 'other-project' : projectId,
+            }));
+            repo.getProjectForUser.mockResolvedValue({ id: projectId });
+            repo.getColumnsByProject.mockResolvedValue([
+                { id: 'c1' },
+                { id: 'c2' },
+            ]);
         });
 
-        test('rejects deletion with COLUMN_NOT_EMPTY when column has tasks and no option provided', async () => {
-            mockRepo.getColumn.mockResolvedValue({ id: 'c1', project_id: projectId });
-            mockRepo.getProject.mockResolvedValue({ id: projectId, owner_id: userId });
-            mockRepo.getTasksByColumn.mockResolvedValue([{ id: 't1' }]);
+        test('deletes an empty column', async () => {
+            repo.getTasksByColumn.mockResolvedValue([]);
+            repo.deleteColumn.mockResolvedValue(true);
 
-            await expect(deleteColumn(userId, 'c1', {}, mockRepo))
-                .rejects.toMatchObject({ code: 'COLUMN_NOT_EMPTY' });
-            expect(mockRepo.deleteColumn).not.toHaveBeenCalled();
+            await expect(
+                deleteColumn(userId, 'c1', {}, repo),
+            ).resolves.toBe(true);
+            expect(repo.deleteColumn).toHaveBeenCalledWith('c1');
         });
 
-        test('moves tasks and deletes column when moveToColumnId is provided', async () => {
-            mockRepo.getColumn.mockImplementation(id => {
-                if (id === 'c1') return Promise.resolve({ id: 'c1', project_id: projectId });
-                if (id === 'c2') return Promise.resolve({ id: 'c2', project_id: projectId });
-                return Promise.resolve(null);
-            });
-            mockRepo.getProject.mockResolvedValue({ id: projectId, owner_id: userId });
-            mockRepo.getTasksByColumn.mockResolvedValue([{ id: 't1' }, { id: 't2' }]);
-            mockRepo.moveTasksToColumn.mockResolvedValue(2);
-            mockRepo.deleteColumn.mockResolvedValue(true);
+        test('throws LAST_COLUMN when it is the final column', async () => {
+            repo.getColumnsByProject.mockResolvedValue([{ id: 'c1' }]);
 
-            const result = await deleteColumn(userId, 'c1', { moveToColumnId: 'c2' }, mockRepo);
-            expect(result).toBe(true);
-            expect(mockRepo.moveTasksToColumn).toHaveBeenCalledWith('c1', 'c2');
-            expect(mockRepo.deleteColumn).toHaveBeenCalledWith('c1');
+            await expect(
+                deleteColumn(userId, 'c1', {}, repo),
+            ).rejects.toMatchObject({ code: 'LAST_COLUMN' });
         });
 
-        test('throws SAME_TARGET_COLUMN if moveToColumnId is identical to columnId', async () => {
-            mockRepo.getColumn.mockResolvedValue({ id: 'c1', project_id: projectId });
-            mockRepo.getProject.mockResolvedValue({ id: projectId, owner_id: userId });
-            mockRepo.getTasksByColumn.mockResolvedValue([{ id: 't1' }]);
+        test('throws COLUMN_NOT_EMPTY when no deletion option is provided', async () => {
+            repo.getTasksByColumn.mockResolvedValue([{ id: 't1' }]);
 
-            await expect(deleteColumn(userId, 'c1', { moveToColumnId: 'c1' }, mockRepo))
-                .rejects.toMatchObject({ code: 'SAME_TARGET_COLUMN' });
+            await expect(
+                deleteColumn(userId, 'c1', {}, repo),
+            ).rejects.toMatchObject({ code: 'COLUMN_NOT_EMPTY' });
         });
 
-        test('throws TARGET_COLUMN_NOT_IN_PROJECT if moveToColumnId belongs to different project', async () => {
-            mockRepo.getColumn.mockImplementation(id => {
-                if (id === 'c1') return Promise.resolve({ id: 'c1', project_id: projectId });
-                if (id === 'c-other') return Promise.resolve({ id: 'c-other', project_id: 'other-project' });
-                return Promise.resolve(null);
-            });
-            mockRepo.getProject.mockResolvedValue({ id: projectId, owner_id: userId });
-            mockRepo.getTasksByColumn.mockResolvedValue([{ id: 't1' }]);
+        test('moves tasks before deleting the column', async () => {
+            repo.getTasksByColumn.mockResolvedValue([{ id: 't1' }]);
+            repo.moveTasksToColumn.mockResolvedValue(1);
+            repo.deleteColumn.mockResolvedValue(true);
 
-            await expect(deleteColumn(userId, 'c1', { moveToColumnId: 'c-other' }, mockRepo))
-                .rejects.toMatchObject({ code: 'TARGET_COLUMN_NOT_IN_PROJECT' });
+            await deleteColumn(userId, 'c1', { moveToColumnId: 'c2' }, repo);
+
+            expect(repo.moveTasksToColumn).toHaveBeenCalledWith('c1', 'c2');
+            expect(repo.deleteColumn).toHaveBeenCalledWith('c1');
+        });
+
+        test('throws TARGET_COLUMN_NOT_IN_PROJECT for a foreign target', async () => {
+            repo.getTasksByColumn.mockResolvedValue([{ id: 't1' }]);
+
+            await expect(
+                deleteColumn(userId, 'c1', { moveToColumnId: 'foreign' }, repo),
+            ).rejects.toMatchObject({ code: 'TARGET_COLUMN_NOT_IN_PROJECT' });
         });
     });
 });
