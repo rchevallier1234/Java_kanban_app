@@ -17,6 +17,7 @@ const taskRoutes = require('./routes/taskRoute');
 const profileRoutes = require('./routes/ProfileRoute');
 const columnRoutes = require('./routes/columnRoute');
 const logger = require('./logger');
+const invitationRoutes = require('./routes/invitationRoute');
 
 const app = express();
 
@@ -108,6 +109,9 @@ app.use('/api/tasks', taskRoutes);
 
 app.use('/columns', columnRoutes);
 app.use('/api/columns', columnRoutes);
+
+app.use('/', invitationRoutes);
+app.use('/api', invitationRoutes);
 
 app.get(
     '/items',

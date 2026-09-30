@@ -1,0 +1,422 @@
+<!doctype html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta
+        name="viewport"
+        content="width=device-width, initial-scale=1.0"
+    >
+    <meta
+        name="referrer"
+        content="no-referrer"
+    >
+
+    <title>Atelier — Invitation</title>
+
+    <style>
+        * {
+            box-sizing: border-box;
+        }
+
+        body {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            min-height: 100vh;
+            margin: 0;
+            padding: 24px;
+            color: #1c2b3a;
+            background: #f6f5f1;
+            font-family: system-ui, sans-serif;
+        }
+
+        .invitation-card {
+            width: 100%;
+            max-width: 520px;
+            padding: 40px;
+            background: #ffffff;
+            border: 1px solid #ddd9cf;
+            border-radius: 12px;
+        }
+
+        .logo {
+            color: #1c2b3a;
+            font-size: 20px;
+            font-weight: 700;
+            text-decoration: none;
+        }
+
+        h1 {
+            margin: 28px 0 12px;
+            font-size: 26px;
+        }
+
+        p {
+            line-height: 1.5;
+        }
+
+        .project {
+            margin: 24px 0;
+            padding: 20px;
+            background: #f6f5f1;
+            border-radius: 8px;
+        }
+
+        .project-label {
+            margin: 0 0 6px;
+            color: #6b7785;
+            font-size: 12px;
+            font-weight: 600;
+            text-transform: uppercase;
+        }
+
+        .project-name {
+            margin: 0;
+            font-size: 20px;
+            font-weight: 700;
+        }
+
+        .invited-email,
+        .expiration {
+            margin: 8px 0 0;
+            color: #6b7785;
+            font-size: 13px;
+        }
+
+        .actions {
+            display: flex;
+            gap: 12px;
+            margin-top: 24px;
+        }
+
+        button,
+        .button-link {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            min-height: 44px;
+            padding: 11px 18px;
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 14px;
+            font-weight: 600;
+            text-decoration: none;
+        }
+
+        .primary {
+            color: #ffffff;
+            background: #2f6f5e;
+            border: 1px solid #2f6f5e;
+        }
+
+        .secondary {
+            color: #2f6f5e;
+            background: transparent;
+            border: 1px solid #2f6f5e;
+        }
+
+        button:disabled {
+            cursor: not-allowed;
+            opacity: 0.6;
+        }
+
+        .banner {
+            display: none;
+            margin-top: 20px;
+            padding: 12px 14px;
+            border-radius: 6px;
+            font-size: 14px;
+        }
+
+        .banner.error {
+            display: block;
+            color: #9d2f25;
+            background: #fbded9;
+        }
+
+        .banner.success {
+            display: block;
+            color: #24594b;
+            background: #dce8e4;
+        }
+
+        .loading {
+            margin-top: 24px;
+            color: #6b7785;
+        }
+
+        [hidden] {
+            display: none !important;
+        }
+
+        @media (max-width: 560px) {
+            .invitation-card {
+                padding: 28px 22px;
+            }
+
+            .actions {
+                flex-direction: column;
+            }
+        }
+    </style>
+</head>
+
+<body>
+    <main class="invitation-card">
+        <a class="logo" href="/">
+            Atelier
+        </a>
+
+        <p id="loading" class="loading">
+            Chargement de l’invitation…
+        </p>
+
+        <section id="content" hidden>
+            <h1>Invitation à collaborer</h1>
+
+            <p>
+                Vous avez été invité à rejoindre un projet
+                en tant qu’éditeur.
+            </p>
+
+            <div class="project">
+                <p class="project-label">
+                    Projet
+                </p>
+
+                <p
+                    id="project-name"
+                    class="project-name"
+                ></p>
+
+                <p
+                    id="invited-email"
+                    class="invited-email"
+                ></p>
+
+                <p
+                    id="expiration"
+                    class="expiration"
+                ></p>
+            </div>
+
+            <div class="actions">
+                <button
+                    id="accept-button"
+                    type="button"
+                    class="primary"
+                >
+                    Accepter l’invitation
+                </button>
+
+                <a
+                    href="/"
+                    class="button-link secondary"
+                >
+                    Refuser
+                </a>
+            </div>
+        </section>
+
+        <p
+            id="banner"
+            class="banner"
+        ></p>
+    </main>
+
+    <script src="/js/config.js"></script>
+
+    <script>
+        const API_BASE =
+            window.APP_CONFIG.API_BASE_URL;
+
+        const parameters =
+            new URLSearchParams(
+                window.location.search,
+            );
+
+        const token =
+            parameters.get('token');
+
+        const loading =
+            document.getElementById(
+                'loading',
+            );
+
+        const content =
+            document.getElementById(
+                'content',
+            );
+
+        const banner =
+            document.getElementById(
+                'banner',
+            );
+
+        const acceptButton =
+            document.getElementById(
+                'accept-button',
+            );
+
+        function showError(message) {
+            loading.hidden = true;
+            banner.className =
+                'banner error';
+            banner.textContent = message;
+        }
+
+        function showSuccess(message) {
+            banner.className =
+                'banner success';
+            banner.textContent = message;
+        }
+
+        async function parseResponse(
+            response,
+        ) {
+            const data = await response
+                .json()
+                .catch(function () {
+                    return {};
+                });
+
+            if (!response.ok) {
+                const error = new Error(
+                    data.error ||
+                    'Une erreur est survenue',
+                );
+
+                error.status =
+                    response.status;
+
+                throw error;
+            }
+
+            return data;
+        }
+
+        async function loadInvitation() {
+            if (!token) {
+                showError(
+                    'Le lien d’invitation est invalide.',
+                );
+
+                return;
+            }
+
+            try {
+                const response = await fetch(
+                    `${API_BASE}/invitations/preview?token=${encodeURIComponent(token)}`,
+                );
+
+                const data =
+                    await parseResponse(
+                        response,
+                    );
+
+                const invitation =
+                    data.invitation;
+
+                document.getElementById(
+                    'project-name',
+                ).textContent =
+                    invitation.projectName;
+
+                document.getElementById(
+                    'invited-email',
+                ).textContent =
+                    `Invitation envoyée à ${invitation.email}`;
+
+                document.getElementById(
+                    'expiration',
+                ).textContent =
+                    `Expire le ${new Date(
+                        invitation.expiresAt,
+                    ).toLocaleString(
+                        'fr-FR',
+                    )}`;
+
+                loading.hidden = true;
+                content.hidden = false;
+            } catch (error) {
+                showError(error.message);
+            }
+        }
+
+        async function userIsAuthenticated() {
+            const response = await fetch(
+                `${API_BASE}/auth/me`,
+                {
+                    credentials: 'include',
+                },
+            );
+
+            return response.ok;
+        }
+
+        async function acceptInvitation() {
+            acceptButton.disabled = true;
+            acceptButton.textContent =
+                'Acceptation en cours…';
+
+            try {
+                const authenticated =
+                    await userIsAuthenticated();
+
+                if (!authenticated) {
+                    const returnUrl =
+                        `/invitation.html?token=${encodeURIComponent(token)}`;
+
+                    window.location.replace(
+                        `/login.html?redirect=${encodeURIComponent(returnUrl)}`,
+                    );
+
+                    return;
+                }
+
+                const response = await fetch(
+                    `${API_BASE}/invitations/accept`,
+                    {
+                        method: 'POST',
+                        credentials: 'include',
+                        headers: {
+                            'Content-Type':
+                                'application/json',
+                        },
+                        body: JSON.stringify({
+                            token,
+                        }),
+                    },
+                );
+
+                await parseResponse(response);
+
+                content.hidden = true;
+
+                showSuccess(
+                    'Invitation acceptée. Ouverture du projet…',
+                );
+
+                setTimeout(function () {
+                    window.location.replace(
+                        '/kanban.html',
+                    );
+                }, 1000);
+            } catch (error) {
+                showError(error.message);
+                content.hidden = false;
+                acceptButton.disabled = false;
+                acceptButton.textContent =
+                    'Accepter l’invitation';
+            }
+        }
+
+        acceptButton.addEventListener(
+            'click',
+            acceptInvitation,
+        );
+
+        loadInvitation();
+    </script>
+</body>
+</html>
