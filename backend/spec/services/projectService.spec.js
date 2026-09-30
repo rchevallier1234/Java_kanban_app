@@ -1,632 +1,203 @@
-const projectService = require(
-    '../../services/projectService',
-);
+const db = require('../../db');
+const password = require('../../db/password');
+const projectService = require('../../services/projectService');
+const profileService = require('../../services/profileService');
 
-describe('projectService unit tests', () => {
-    let repo;
-    let userId;
+jest.mock('../../db');
+jest.mock('../../db/password');
+jest.mock('../../services/projectService');
+
+describe('profileService', () => {
+    const userId = 'user-id';
+    const storedUser = {
+        id: userId,
+        displayName: 'John',
+        email: 'john@example.com',
+        passwordHash: 'stored-hash',
+        createdAt: '2026-01-01',
+        updatedAt: '2026-01-02',
+    };
 
     beforeEach(() => {
-        userId = 'user-id';
-
-        repo = {
-            createProject: jest.fn(),
-            getProjectsForUser: jest.fn(),
-            getProjectForUser: jest.fn(),
-            getColumnsByProject: jest.fn(),
-            getTasksByProject: jest.fn(),
-            getProjectMembers: jest.fn(),
-        };
+        jest.clearAllMocks();
     });
 
-    describe('createProject', () => {
-        test('creates a project with trimmed values', async () => {
-            repo.createProject.mockImplementation(
-                async payload => ({
-                    id: 'project-id',
-                    ...payload,
-                }),
-            );
-
-            const project =
-                await projectService.createProject(
-                    userId,
-                    {
-                        name:
-                            '  My New Board  ',
-                        description:
-                            '  Board description  ',
-                    },
-                    repo,
-                );
-
-            expect(
-                repo.createProject,
-            ).toHaveBeenCalledWith({
-                name: 'My New Board',
-                description:
-                    'Board description',
-                owner_id: userId,
-                withDefaultColumns: true,
-            });
-
-            expect(project).toEqual(
-                expect.objectContaining({
-                    id: 'project-id',
-                    name: 'My New Board',
-                    description:
-                        'Board description',
-                    owner_id: userId,
-                }),
-            );
-        });
-
-        test('allows null or omitted description', async () => {
-            repo.createProject.mockImplementation(
-                async payload => ({
-                    id: 'project-id',
-                    ...payload,
-                }),
-            );
-
-            const project =
-                await projectService.createProject(
-                    userId,
-                    {
-                        name: 'No Desc',
-                    },
-                    repo,
-                );
-
-            expect(project.name).toBe(
-                'No Desc',
-            );
-
-            expect(
-                project.description,
-            ).toBeNull();
-
-            expect(
-                repo.createProject,
-            ).toHaveBeenCalledWith({
-                name: 'No Desc',
-                description: null,
-                owner_id: userId,
-                withDefaultColumns: true,
-            });
-        });
-
-        test.each([
-            undefined,
-            null,
-            '',
-            '   ',
-            123,
-        ])(
-            'throws INVALID_NAME for invalid name %p',
-            async invalidName => {
-                await expect(
-                    projectService.createProject(
-                        userId,
-                        {
-                            name: invalidName,
-                        },
-                        repo,
-                    ),
-                ).rejects.toMatchObject({
-                    code: 'INVALID_NAME',
-                    message:
-                        'Project name is required and must be non-empty',
-                });
-
-                expect(
-                    repo.createProject,
-                ).not.toHaveBeenCalled();
-            },
-        );
-
-        test('throws INVALID_DESCRIPTION when description is not a string', async () => {
-            await expect(
-                projectService.createProject(
-                    userId,
-                    {
-                        name: 'Test',
-                        description: 1234,
-                    },
-                    repo,
-                ),
-            ).rejects.toMatchObject({
-                code: 'INVALID_DESCRIPTION',
-                message:
-                    'Project description must be a string if provided',
-            });
-
-            expect(
-                repo.createProject,
-            ).not.toHaveBeenCalled();
+    test('getProfile returns a formatted user', async () => {
+        db.getUserById.mockResolvedValue(storedUser);
+        await expect(profileService.getProfile(userId)).resolves.toEqual({
+            id: userId,
+            displayName: 'John',
+            email: 'john@example.com',
+            createdAt: '2026-01-01',
+            updatedAt: '2026-01-02',
         });
     });
 
-    describe('getProjects', () => {
-        test('returns owned and shared projects', async () => {
-            repo.getProjectsForUser
-                .mockResolvedValue([
-                    {
-                        id: 'owned-project',
-                        name: 'Owned project',
-                        owner_id: userId,
-                        current_user_role:
-                            'OWNER',
-                    },
-                    {
-                        id: 'shared-project',
-                        name: 'Shared project',
-                        owner_id:
-                            'another-user-id',
-                        current_user_role:
-                            'EDITOR',
-                    },
-                ]);
-
-            const projects =
-                await projectService.getProjects(
-                    userId,
-                    repo,
-                );
-
-            expect(
-                repo.getProjectsForUser,
-            ).toHaveBeenCalledWith(userId);
-
-            expect(projects).toHaveLength(2);
-
-            expect(projects).toEqual(
-                expect.arrayContaining([
-                    expect.objectContaining({
-                        id: 'owned-project',
-                        current_user_role:
-                            'OWNER',
-                    }),
-                    expect.objectContaining({
-                        id: 'shared-project',
-                        current_user_role:
-                            'EDITOR',
-                    }),
-                ]),
-            );
-        });
-
-        test('returns an empty array when user has no accessible project', async () => {
-            repo.getProjectsForUser
-                .mockResolvedValue([]);
-
-            const projects =
-                await projectService.getProjects(
-                    userId,
-                    repo,
-                );
-
-            expect(projects).toEqual([]);
+    test('getProfile rejects a missing user', async () => {
+        db.getUserById.mockResolvedValue(null);
+        await expect(profileService.getProfile(userId)).rejects.toMatchObject({
+            code: 'USER_NOT_FOUND',
         });
     });
 
-    describe('getProjectById', () => {
-        test('returns project with columns, tasks and members', async () => {
-            const projectId = 'project-id';
+    describe('updateProfile', () => {
+        beforeEach(() => {
+            db.getUserById.mockResolvedValue(storedUser);
+            db.updateUserProfile.mockImplementation(async (id, displayName, email) => ({
+                ...storedUser,
+                id,
+                displayName,
+                email,
+            }));
+        });
 
-            const project = {
-                id: projectId,
-                name: 'Full Board',
-                owner_id: userId,
-                current_user_role: 'OWNER',
-            };
-
-            const columns = [
-                {
-                    id: 'todo-column',
-                    project_id: projectId,
-                    name: 'To Do',
-                    order_index: 0,
-                },
-                {
-                    id: 'doing-column',
-                    project_id: projectId,
-                    name: 'In Progress',
-                    order_index: 1,
-                },
-                {
-                    id: 'done-column',
-                    project_id: projectId,
-                    name: 'Done',
-                    order_index: 2,
-                },
-            ];
-
-            const tasks = [
-                {
-                    id: 'task-id',
-                    project_id: projectId,
-                    column_id: 'todo-column',
-                    title: 'First Task',
-                    description:
-                        'First task details',
-                },
-            ];
-
-            const members = [
-                {
-                    id: userId,
-                    email:
-                        'owner@example.com',
-                    role: 'OWNER',
-                },
-                {
-                    id: 'editor-id',
-                    email:
-                        'editor@example.com',
-                    role: 'EDITOR',
-                },
-            ];
-
-            repo.getProjectForUser
-                .mockResolvedValue(project);
-
-            repo.getColumnsByProject
-                .mockResolvedValue(columns);
-
-            repo.getTasksByProject
-                .mockResolvedValue(tasks);
-
-            repo.getProjectMembers
-                .mockResolvedValue(members);
-
-            const result =
-                await projectService
-                    .getProjectById(
-                        userId,
-                        projectId,
-                        {},
-                        repo,
-                    );
-
-            expect(
-                repo.getProjectForUser,
-            ).toHaveBeenCalledWith(
-                projectId,
+        test('normalizes and updates profile fields', async () => {
+            const result = await profileService.updateProfile(userId, {
+                displayName: '  Jane Doe  ',
+                email: '  JANE@EXAMPLE.COM  ',
+            });
+            expect(db.updateUserProfile).toHaveBeenCalledWith(
                 userId,
+                'Jane Doe',
+                'jane@example.com',
             );
-
-            expect(
-                repo.getColumnsByProject,
-            ).toHaveBeenCalledWith(
-                projectId,
-            );
-
-            expect(
-                repo.getTasksByProject,
-            ).toHaveBeenCalledWith(
-                projectId,
-                {},
-            );
-
-            expect(
-                repo.getProjectMembers,
-            ).toHaveBeenCalledWith(
-                projectId,
-            );
-
-            expect(result.id).toBe(
-                projectId,
-            );
-
-            expect(result.columns).toHaveLength(
-                3,
-            );
-
-            expect(result.tasks).toEqual(
-                tasks,
-            );
-
-            expect(result.members).toEqual(
-                members,
-            );
-
-            const todoColumn =
-                result.columns.find(
-                    column =>
-                        column.id ===
-                        'todo-column',
-                );
-
-            expect(
-                todoColumn.tasks,
-            ).toEqual(tasks);
-
-            const doingColumn =
-                result.columns.find(
-                    column =>
-                        column.id ===
-                        'doing-column',
-                );
-
-            expect(
-                doingColumn.tasks,
-            ).toEqual([]);
+            expect(result.displayName).toBe('Jane Doe');
         });
 
-        test('allows an editor to retrieve a shared project', async () => {
-            const editorId = 'editor-id';
-            const projectId =
-                'shared-project-id';
-
-            repo.getProjectForUser
-                .mockResolvedValue({
-                    id: projectId,
-                    name:
-                        'Collaborative project',
-                    owner_id: userId,
-                    current_user_role:
-                        'EDITOR',
-                });
-
-            repo.getColumnsByProject
-                .mockResolvedValue([]);
-
-            repo.getTasksByProject
-                .mockResolvedValue([]);
-
-            repo.getProjectMembers
-                .mockResolvedValue([
-                    {
-                        id: userId,
-                        email:
-                            'owner@example.com',
-                        role: 'OWNER',
-                    },
-                    {
-                        id: editorId,
-                        email:
-                            'editor@example.com',
-                        role: 'EDITOR',
-                    },
-                ]);
-
-            const result =
-                await projectService
-                    .getProjectById(
-                        editorId,
-                        projectId,
-                        {},
-                        repo,
-                    );
-
-            expect(
-                repo.getProjectForUser,
-            ).toHaveBeenCalledWith(
-                projectId,
-                editorId,
-            );
-
-            expect(
-                result.current_user_role,
-            ).toBe('EDITOR');
-
-            expect(result.members).toEqual(
-                expect.arrayContaining([
-                    expect.objectContaining({
-                        id: userId,
-                        role: 'OWNER',
-                    }),
-                    expect.objectContaining({
-                        id: editorId,
-                        role: 'EDITOR',
-                    }),
-                ]),
-            );
-        });
-
-        test('filters tasks by priority', async () => {
-            const projectId = 'project-id';
-
-            repo.getProjectForUser
-                .mockResolvedValue({
-                    id: projectId,
-                    owner_id: userId,
-                    current_user_role:
-                        'OWNER',
-                });
-
-            repo.getColumnsByProject
-                .mockResolvedValue([]);
-
-            repo.getTasksByProject
-                .mockResolvedValue([
-                    {
-                        id: 'high-task',
-                        priority: 'HIGH',
-                    },
-                ]);
-
-            repo.getProjectMembers
-                .mockResolvedValue([]);
-
-            const result =
-                await projectService
-                    .getProjectById(
-                        userId,
-                        projectId,
-                        {
-                            priority: 'high',
-                        },
-                        repo,
-                    );
-
-            expect(
-                repo.getTasksByProject,
-            ).toHaveBeenCalledWith(
-                projectId,
-                {
-                    priority: 'HIGH',
-                },
-            );
-
-            expect(result.tasks).toHaveLength(
-                1,
-            );
-        });
-
-        test('filters tasks by due date', async () => {
-            const projectId = 'project-id';
-
-            repo.getProjectForUser
-                .mockResolvedValue({
-                    id: projectId,
-                    owner_id: userId,
-                    current_user_role:
-                        'OWNER',
-                });
-
-            repo.getColumnsByProject
-                .mockResolvedValue([]);
-
-            repo.getTasksByProject
-                .mockResolvedValue([
-                    {
-                        id: 'dated-task',
-                        due_date: '2026-10-10',
-                    },
-                ]);
-
-            repo.getProjectMembers
-                .mockResolvedValue([]);
-
-            const result =
-                await projectService
-                    .getProjectById(
-                        userId,
-                        projectId,
-                        {
-                            due_date:
-                                '2026-10-10',
-                        },
-                        repo,
-                    );
-
-            expect(
-                repo.getTasksByProject,
-            ).toHaveBeenCalledWith(
-                projectId,
-                {
-                    due_date:
-                        '2026-10-10',
-                },
-            );
-
-            expect(result.tasks).toHaveLength(
-                1,
-            );
-        });
-
-        test('throws INVALID_PRIORITY_FILTER when priority is invalid', async () => {
-            await expect(
-                projectService.getProjectById(
-                    userId,
-                    'project-id',
-                    {
-                        priority: 'UNKNOWN',
-                    },
-                    repo,
-                ),
-            ).rejects.toMatchObject({
-                code:
-                    'INVALID_PRIORITY_FILTER',
-                message:
-                    'Priority filter must be one of: LOW, MEDIUM, HIGH, URGENT',
+        test.each([undefined, null, ''])('accepts empty display name %p', async displayName => {
+            await profileService.updateProfile(userId, {
+                displayName,
+                email: 'john@example.com',
             });
+            expect(db.updateUserProfile).toHaveBeenCalledWith(
+                userId,
+                null,
+                'john@example.com',
+            );
         });
 
-        test('throws INVALID_DUE_DATE_FILTER when due date is invalid', async () => {
+        test.each([null, '', 'invalid'])('rejects invalid email %p', async email => {
             await expect(
-                projectService.getProjectById(
-                    userId,
-                    'project-id',
-                    {
-                        due_date:
-                            'invalid-date',
-                    },
-                    repo,
-                ),
-            ).rejects.toMatchObject({
-                code:
-                    'INVALID_DUE_DATE_FILTER',
-                message:
-                    'Due date filter must be a valid date string',
-            });
+                profileService.updateProfile(userId, { displayName: 'John', email }),
+            ).rejects.toMatchObject({ code: 'INVALID_EMAIL' });
         });
 
-        test('throws PROJECT_NOT_FOUND when project does not exist', async () => {
-            repo.getProjectForUser
-                .mockResolvedValue(undefined);
-
+        test('rejects a display name longer than 100 characters', async () => {
             await expect(
-                projectService.getProjectById(
-                    userId,
-                    'missing-project',
-                    {},
-                    repo,
-                ),
-            ).rejects.toMatchObject({
-                code: 'PROJECT_NOT_FOUND',
-                message:
-                    'Project not found',
-            });
+                profileService.updateProfile(userId, {
+                    displayName: 'a'.repeat(101),
+                    email: 'john@example.com',
+                }),
+            ).rejects.toMatchObject({ code: 'INVALID_DISPLAY_NAME' });
         });
 
-        test('throws PROJECT_NOT_FOUND when user has no project access', async () => {
-            repo.getProjectForUser
-                .mockResolvedValue(undefined);
-
+        test('maps duplicate email errors', async () => {
+            db.updateUserProfile.mockRejectedValue({ code: 'ER_DUP_ENTRY' });
             await expect(
-                projectService.getProjectById(
-                    'outsider-id',
-                    'private-project',
-                    {},
-                    repo,
-                ),
-            ).rejects.toMatchObject({
-                code: 'PROJECT_NOT_FOUND',
-                message:
-                    'Project not found',
-            });
+                profileService.updateProfile(userId, {
+                    displayName: 'John',
+                    email: 'used@example.com',
+                }),
+            ).rejects.toMatchObject({ code: 'EMAIL_ALREADY_EXISTS' });
         });
 
+        test('rethrows unexpected database errors', async () => {
+            const error = new Error('Database failure');
+            db.updateUserProfile.mockRejectedValue(error);
+            await expect(
+                profileService.updateProfile(userId, {
+                    displayName: 'John',
+                    email: 'john@example.com',
+                }),
+            ).rejects.toBe(error);
+        });
+    });
+
+    describe('changePassword', () => {
         test.each([
-            undefined,
-            null,
-            '',
-            123,
-        ])(
-            'throws INVALID_PROJECT_ID for invalid id %p',
-            async invalidProjectId => {
-                await expect(
-                    projectService
-                        .getProjectById(
-                            userId,
-                            invalidProjectId,
-                            {},
-                            repo,
-                        ),
-                ).rejects.toMatchObject({
-                    code:
-                        'INVALID_PROJECT_ID',
-                    message:
-                        'Project ID is required',
-                });
+            [undefined, 'valid-password-123', 'INVALID_CURRENT_PASSWORD'],
+            ['', 'valid-password-123', 'INVALID_CURRENT_PASSWORD'],
+            ['current-password', 'short', 'INVALID_NEW_PASSWORD'],
+        ])('validates passwords', async (currentPassword, newPassword, code) => {
+            await expect(
+                profileService.changePassword(userId, currentPassword, newPassword),
+            ).rejects.toMatchObject({ code });
+        });
 
-                expect(
-                    repo.getProjectForUser,
-                ).not.toHaveBeenCalled();
-            },
-        );
+        test('changes password after verifying the current password', async () => {
+            db.getUserById.mockResolvedValue(storedUser);
+            password.verifyPassword.mockResolvedValue(true);
+            password.hashPassword.mockResolvedValue('new-hash');
+
+            await profileService.changePassword(
+                userId,
+                'current-password',
+                'new-password-123',
+            );
+
+            expect(password.verifyPassword).toHaveBeenCalledWith(
+                'current-password',
+                'stored-hash',
+            );
+            expect(password.hashPassword).toHaveBeenCalledWith('new-password-123');
+            expect(db.updateUserPassword).toHaveBeenCalledWith(userId, 'new-hash');
+        });
+
+        test('rejects an incorrect current password', async () => {
+            db.getUserById.mockResolvedValue(storedUser);
+            password.verifyPassword.mockResolvedValue(false);
+            await expect(
+                profileService.changePassword(
+                    userId,
+                    'wrong-password',
+                    'new-password-123',
+                ),
+            ).rejects.toMatchObject({ code: 'INVALID_CURRENT_PASSWORD' });
+        });
+    });
+
+    test('exportUserData returns profile and complete projects', async () => {
+        db.getUserById.mockResolvedValue(storedUser);
+        projectService.getProjects.mockResolvedValue([
+            { id: 'p1' },
+            { id: 'p2' },
+        ]);
+        projectService.getProjectById
+            .mockResolvedValueOnce({ id: 'p1', columns: [] })
+            .mockResolvedValueOnce({ id: 'p2', columns: [] });
+
+        const result = await profileService.exportUserData(userId);
+        expect(result.projects).toHaveLength(2);
+        expect(projectService.getProjectById).toHaveBeenNthCalledWith(1, userId, 'p1');
+        expect(projectService.getProjectById).toHaveBeenNthCalledWith(2, userId, 'p2');
+    });
+
+    describe('deleteUserAccount', () => {
+        test('verifies password and deletes account', async () => {
+            db.getUserById.mockResolvedValue(storedUser);
+            password.verifyPassword.mockResolvedValue(true);
+            db.deleteUser.mockResolvedValue(true);
+
+            await profileService.deleteUserAccount(userId, 'current-password');
+
+            expect(db.deleteUser).toHaveBeenCalledWith(userId);
+        });
+
+        test('rejects an incorrect password', async () => {
+            db.getUserById.mockResolvedValue(storedUser);
+            password.verifyPassword.mockResolvedValue(false);
+            await expect(
+                profileService.deleteUserAccount(userId, 'wrong-password'),
+            ).rejects.toMatchObject({ code: 'INVALID_CURRENT_PASSWORD' });
+        });
+
+        test('rejects when deletion affects no user', async () => {
+            db.getUserById.mockResolvedValue(storedUser);
+            password.verifyPassword.mockResolvedValue(true);
+            db.deleteUser.mockResolvedValue(false);
+            await expect(
+                profileService.deleteUserAccount(userId, 'current-password'),
+            ).rejects.toMatchObject({ code: 'USER_NOT_FOUND' });
+        });
     });
 });

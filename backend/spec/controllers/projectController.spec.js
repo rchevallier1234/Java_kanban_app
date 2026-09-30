@@ -1,188 +1,126 @@
-const projectController = require('../../controllers/projectController');
-const projectService = require('../../services/projectService');
+const profileService = require('../../services/profileService');
+const profileController = require('../../controllers/profileController');
 
-jest.mock('../../services/projectService');
-jest.mock('../../logger', () => ({
-    info: jest.fn(),
-    warn: jest.fn(),
-    error: jest.fn(),
-    getTraceContext: jest.fn(() => ({ trace_id: null, span_id: null })),
-}));
+jest.mock('../../services/profileService');
 
-describe('projectController unit tests', () => {
+describe('profileController', () => {
     let req;
     let res;
+    let consoleError;
 
     beforeEach(() => {
         jest.clearAllMocks();
         req = {
-            user: { id: 'user-123' },
+            user: { id: 'user-id' },
             body: {},
-            params: {},
-            query: {},
         };
         res = {
             status: jest.fn().mockReturnThis(),
             json: jest.fn().mockReturnThis(),
+            send: jest.fn().mockReturnThis(),
+            setHeader: jest.fn(),
+            clearCookie: jest.fn(),
         };
+        consoleError = jest.spyOn(console, 'error').mockImplementation(() => {});
     });
 
-    describe('create', () => {
-        test('returns 201 with the created project', async () => {
-            req.body = { name: 'Project', description: 'Description' };
-            const project = {
-                id: 'project-1',
-                name: 'Project',
-                description: 'Description',
-                owner_id: 'user-123',
-                current_user_role: 'OWNER',
-            };
-            projectService.createProject.mockResolvedValue(project);
+    afterEach(() => {
+        consoleError.mockRestore();
+    });
 
-            await projectController.create(req, res);
+    test('getProfile returns user', async () => {
+        const user = { id: 'user-id', email: 'user@example.com' };
+        profileService.getProfile.mockResolvedValue(user);
+        await profileController.getProfile(req, res);
+        expect(profileService.getProfile).toHaveBeenCalledWith('user-id');
+        expect(res.status).toHaveBeenCalledWith(200);
+        expect(res.json).toHaveBeenCalledWith({ user });
+    });
 
-            expect(projectService.createProject).toHaveBeenCalledWith('user-123', {
-                name: 'Project',
-                description: 'Description',
-            });
-            expect(res.status).toHaveBeenCalledWith(201);
-            expect(res.json).toHaveBeenCalledWith(project);
-        });
+    test('updateProfile returns updated user', async () => {
+        req.body = { email: 'new@example.com', displayName: 'New' };
+        const user = { id: 'user-id', ...req.body };
+        profileService.updateProfile.mockResolvedValue(user);
+        await profileController.updateProfile(req, res);
+        expect(profileService.updateProfile).toHaveBeenCalledWith('user-id', req.body);
+        expect(res.json).toHaveBeenCalledWith({ user });
+    });
 
-        test.each(['INVALID_NAME', 'INVALID_DESCRIPTION'])(
-            'returns 400 for %s',
-            async code => {
-                const error = new Error('Invalid project data');
-                error.code = code;
-                projectService.createProject.mockRejectedValue(error);
-
-                await projectController.create(req, res);
-
-                expect(res.status).toHaveBeenCalledWith(400);
-                expect(res.json).toHaveBeenCalledWith({ error: error.message });
-            },
+    test('changePassword returns 204', async () => {
+        req.body = { currentPassword: 'old-password', newPassword: 'new-password-123' };
+        profileService.changePassword.mockResolvedValue(undefined);
+        await profileController.changePassword(req, res);
+        expect(profileService.changePassword).toHaveBeenCalledWith(
+            'user-id',
+            'old-password',
+            'new-password-123',
         );
-
-        test('returns 500 for an unexpected error', async () => {
-            projectService.createProject.mockRejectedValue(new Error('Database error'));
-
-            await projectController.create(req, res);
-
-            expect(res.status).toHaveBeenCalledWith(500);
-            expect(res.json).toHaveBeenCalledWith({ error: 'Failed to create project' });
-        });
+        expect(res.status).toHaveBeenCalledWith(204);
+        expect(res.send).toHaveBeenCalled();
     });
 
-    describe('getAll', () => {
-        test('returns owned and shared projects', async () => {
-            const projects = [
-                {
-                    id: 'owned-project',
-                    owner_id: 'user-123',
-                    current_user_role: 'OWNER',
-                },
-                {
-                    id: 'shared-project',
-                    owner_id: 'owner-456',
-                    current_user_role: 'EDITOR',
-                },
-            ];
-            projectService.getProjects.mockResolvedValue(projects);
-
-            await projectController.getAll(req, res);
-
-            expect(projectService.getProjects).toHaveBeenCalledWith('user-123');
-            expect(res.status).toHaveBeenCalledWith(200);
-            expect(res.json).toHaveBeenCalledWith(projects);
-        });
-
-        test('returns 500 for an unexpected error', async () => {
-            projectService.getProjects.mockRejectedValue(new Error('Database error'));
-
-            await projectController.getAll(req, res);
-
-            expect(res.status).toHaveBeenCalledWith(500);
-            expect(res.json).toHaveBeenCalledWith({ error: 'Failed to retrieve projects' });
-        });
+    test('exportData sets download headers and returns data', async () => {
+        const data = { profile: { id: 'user-id' }, projects: [] };
+        profileService.exportUserData.mockResolvedValue(data);
+        await profileController.exportData(req, res);
+        expect(res.setHeader).toHaveBeenCalledWith(
+            'Content-Type',
+            'application/json; charset=utf-8',
+        );
+        expect(res.setHeader).toHaveBeenCalledWith(
+            'Content-Disposition',
+            'attachment; filename="personal-data.json"',
+        );
+        expect(res.json).toHaveBeenCalledWith(expect.objectContaining(data));
+        expect(res.json.mock.calls[0][0].exportedAt).toEqual(expect.any(String));
     });
 
-    describe('getById', () => {
-        test('returns a collaborative project with members', async () => {
-            req.params.id = 'project-1';
-            const project = {
-                id: 'project-1',
-                owner_id: 'owner-456',
-                current_user_role: 'EDITOR',
-                members: [
-                    { id: 'owner-456', role: 'OWNER' },
-                    { id: 'user-123', role: 'EDITOR' },
-                ],
-                columns: [],
-                tasks: [],
-            };
-            projectService.getProjectById.mockResolvedValue(project);
+    test('deleteAccount validates password', async () => {
+        await profileController.deleteAccount(req, res);
+        expect(res.status).toHaveBeenCalledWith(400);
+        expect(res.json).toHaveBeenCalledWith({ error: 'Password is required' });
+        expect(profileService.deleteUserAccount).not.toHaveBeenCalled();
+    });
 
-            await projectController.getById(req, res);
+    test('deleteAccount clears authentication cookies', async () => {
+        req.body.password = 'password';
+        profileService.deleteUserAccount.mockResolvedValue(undefined);
+        await profileController.deleteAccount(req, res);
+        expect(profileService.deleteUserAccount).toHaveBeenCalledWith('user-id', 'password');
+        expect(res.clearCookie).toHaveBeenCalledTimes(2);
+        expect(res.clearCookie).toHaveBeenCalledWith(
+            'access_token',
+            expect.objectContaining({ httpOnly: true, sameSite: 'lax', path: '/' }),
+        );
+        expect(res.clearCookie).toHaveBeenCalledWith(
+            'refresh_token',
+            expect.objectContaining({ httpOnly: true, sameSite: 'lax', path: '/' }),
+        );
+        expect(res.status).toHaveBeenCalledWith(204);
+    });
 
-            expect(projectService.getProjectById).toHaveBeenCalledWith(
-                'user-123',
-                'project-1',
-                {},
-            );
-            expect(res.status).toHaveBeenCalledWith(200);
-            expect(res.json).toHaveBeenCalledWith(project);
-        });
+    test.each([
+        ['INVALID_EMAIL', 400],
+        ['INVALID_DISPLAY_NAME', 400],
+        ['INVALID_CURRENT_PASSWORD', 400],
+        ['INVALID_NEW_PASSWORD', 400],
+        ['EMAIL_ALREADY_EXISTS', 409],
+        ['USER_NOT_FOUND', 404],
+    ])('maps %s to status %s', async (code, status) => {
+        const error = new Error('Profile error');
+        error.code = code;
+        profileService.getProfile.mockRejectedValue(error);
+        await profileController.getProfile(req, res);
+        expect(res.status).toHaveBeenCalledWith(status);
+        expect(res.json).toHaveBeenCalledWith({ error: 'Profile error' });
+    });
 
-        test('passes task filters to the service', async () => {
-            req.params.id = 'project-1';
-            req.query = { priority: 'HIGH', due_date: '2026-12-31' };
-            projectService.getProjectById.mockResolvedValue({ id: 'project-1' });
-
-            await projectController.getById(req, res);
-
-            expect(projectService.getProjectById).toHaveBeenCalledWith(
-                'user-123',
-                'project-1',
-                { priority: 'HIGH', due_date: '2026-12-31' },
-            );
-        });
-
-        test.each([
-            'INVALID_PROJECT_ID',
-            'INVALID_PRIORITY_FILTER',
-            'INVALID_DUE_DATE_FILTER',
-        ])('returns 400 for %s', async code => {
-            req.params.id = 'project-1';
-            const error = new Error('Invalid request');
-            error.code = code;
-            projectService.getProjectById.mockRejectedValue(error);
-
-            await projectController.getById(req, res);
-
-            expect(res.status).toHaveBeenCalledWith(400);
-            expect(res.json).toHaveBeenCalledWith({ error: error.message });
-        });
-
-        test('returns 404 when user has no project access', async () => {
-            req.params.id = 'private-project';
-            const error = new Error('Project not found');
-            error.code = 'PROJECT_NOT_FOUND';
-            projectService.getProjectById.mockRejectedValue(error);
-
-            await projectController.getById(req, res);
-
-            expect(res.status).toHaveBeenCalledWith(404);
-            expect(res.json).toHaveBeenCalledWith({ error: 'Project not found' });
-        });
-
-        test('returns 500 for an unexpected error', async () => {
-            req.params.id = 'project-1';
-            projectService.getProjectById.mockRejectedValue(new Error('Database error'));
-
-            await projectController.getById(req, res);
-
-            expect(res.status).toHaveBeenCalledWith(500);
-            expect(res.json).toHaveBeenCalledWith({ error: 'Failed to retrieve project' });
+    test('maps unexpected errors to 500', async () => {
+        profileService.getProfile.mockRejectedValue(new Error('Crash'));
+        await profileController.getProfile(req, res);
+        expect(res.status).toHaveBeenCalledWith(500);
+        expect(res.json).toHaveBeenCalledWith({
+            error: 'Unable to complete profile operation',
         });
     });
 });

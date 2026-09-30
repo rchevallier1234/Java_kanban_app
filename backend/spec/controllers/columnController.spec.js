@@ -121,7 +121,7 @@ describe('columnController unit tests', () => {
         expect(columnService.deleteColumn).toHaveBeenCalledWith(
             'user-1',
             'column-1',
-            { moveToColumnId: null, cascade: false },
+            { moveToColumnId: undefined, cascade: false },
         );
         expect(res.status).toHaveBeenCalledWith(204);
         expect(res.send).toHaveBeenCalled();

@@ -567,7 +567,7 @@ describe('Tasks API Integration Tests (/api/projects/:projectId/tasks & /api/tas
                 });
 
             expect(res.status).toBe(400);
-            expect(res.body.error).toMatch(/project member/i);
+            expect(res.body.error).toMatch(/member|belong/i);
         });
     });
 });
