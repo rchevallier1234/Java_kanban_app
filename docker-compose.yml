@@ -11,6 +11,7 @@ services:
     volumes:
       - certbot_www:/var/www/certbot
       - nginx_ssl:/etc/nginx/ssl
+      - ./frontend/static:/usr/share/nginx/html:ro
     depends_on:
       - backend
       - websocket-handler
