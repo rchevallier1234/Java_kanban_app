@@ -1035,28 +1035,7 @@ function ProjectsView(props) {
         return reordered;
     }
 
-    function handleColumnDrop(e, targetColumnId) {
-        e.preventDefault();
-
-        var sourceColumnId =
-            e.dataTransfer.getData(
-                'application/x-kanban-column',
-            );
-
-        if (!sourceColumnId) {
-            return;
-        }
-
-        e.stopPropagation();
-
-        setColumnDragOverId(null);
-        setDraggedColumnId(null);
-
-        if (!sourceColumnId || sourceColumnId === targetColumnId) {
-            return;
-        }
-
-        var reorderedIds = computeReorderedColumnIds(sourceColumnId, targetColumnId);
+    function persistColumnOrder(reorderedIds) {
         if (!reorderedIds) {
             return;
         }
@@ -1100,6 +1079,48 @@ function ProjectsView(props) {
                 setError(err.message);
                 fetchProjectDetails(selectedProjectId);
             });
+    }
+
+    function handleMoveColumnByStep(columnId, step) {
+        var currentIds = (selectedProject.columns || []).map(function (c) { return c.id; });
+        var fromIndex = currentIds.indexOf(columnId);
+        if (fromIndex === -1) {
+            return;
+        }
+
+        var toIndex = fromIndex + step;
+        if (toIndex < 0 || toIndex >= currentIds.length) {
+            return;
+        }
+
+        var targetId = currentIds[toIndex];
+        var reorderedIds = computeReorderedColumnIds(columnId, targetId);
+        persistColumnOrder(reorderedIds);
+    }
+
+    function handleColumnDrop(e, targetColumnId) {
+        e.preventDefault();
+
+        var sourceColumnId =
+            e.dataTransfer.getData(
+                'application/x-kanban-column',
+            );
+
+        if (!sourceColumnId) {
+            return;
+        }
+
+        e.stopPropagation();
+
+        setColumnDragOverId(null);
+        setDraggedColumnId(null);
+
+        if (!sourceColumnId || sourceColumnId === targetColumnId) {
+            return;
+        }
+
+        var reorderedIds = computeReorderedColumnIds(sourceColumnId, targetColumnId);
+        persistColumnOrder(reorderedIds);
     }
 
     function updateTaskInProject(taskId, updates) {
@@ -1296,9 +1317,9 @@ function ProjectsView(props) {
             <div className="projects-main">
                 <Card className="p-3 projects-board-card">
                         <div className="d-flex justify-content-between align-items-center mb-3">
-                            <h6 className="font-weight-bold m-0">
+                            <h2 className="h6 font-weight-bold m-0">
                                 <i className="fas fa-th-large text-info mr-1"></i> Tableau du projet
-                            </h6>
+                            </h2>
                             {detailLoading && <Spinner animation="border" size="sm" />}
                         </div>
 
@@ -1310,7 +1331,7 @@ function ProjectsView(props) {
                             <div className="kanban-board-shell">
                                 <div className="mb-3 p-3 bg-light rounded d-flex justify-content-between align-items-center">
                                     <div>
-                                        <h5 className="font-weight-bold m-0">{selectedProject.name}</h5>
+                                        <h3 className="h5 font-weight-bold m-0">{selectedProject.name}</h3>
                                         {selectedProject.description && (
                                             <p className="text-muted small m-0 mt-1">{selectedProject.description}</p>
                                         )}
@@ -1460,6 +1481,28 @@ function ProjectsView(props) {
                                                                         size="sm"
                                                                         variant="light"
                                                                         className="kanban-col-action-btn"
+                                                                        title="Déplacer la colonne vers la gauche"
+                                                                        aria-label={`Déplacer la colonne ${column.name} vers la gauche`}
+                                                                        disabled={index === 0}
+                                                                        onClick={function () { return handleMoveColumnByStep(column.id, -1); }}
+                                                                    >
+                                                                        <i className="fas fa-arrow-left fa-xs" aria-hidden="true"></i>
+                                                                    </Button>
+                                                                    <Button
+                                                                        size="sm"
+                                                                        variant="light"
+                                                                        className="kanban-col-action-btn mr-1"
+                                                                        title="Déplacer la colonne vers la droite"
+                                                                        aria-label={`Déplacer la colonne ${column.name} vers la droite`}
+                                                                        disabled={index === (selectedProject.columns || []).length - 1}
+                                                                        onClick={function () { return handleMoveColumnByStep(column.id, 1); }}
+                                                                    >
+                                                                        <i className="fas fa-arrow-right fa-xs" aria-hidden="true"></i>
+                                                                    </Button>
+                                                                    <Button
+                                                                        size="sm"
+                                                                        variant="light"
+                                                                        className="kanban-col-action-btn"
                                                                         title="Renommer la colonne"
                                                                         aria-label={`Renommer la colonne : ${column.name}`}
                                                                         onClick={function () { return startEditColumn(column); }}
@@ -1510,7 +1553,6 @@ function ProjectsView(props) {
                                                         {getVisibleTasks(column, index).length === 0 ? (
                                                             <div
                                                                 className="text-muted text-center small mt-3"
-                                                                style={{ opacity: 0.7 }}
                                                             >
                                                                 Aucune tâche
                                                             </div>
