@@ -90,18 +90,11 @@ function App() {
                 setUserDisplayName('');
                 setCurrentUser({});
 
-                if (error.status === 401) {
-                    window.location.replace(
-                        '/login.html',
-                    );
-
-                    return;
-                }
-
-                console.error(
-                    'Unable to load profile:',
-                    error,
+                window.location.replace(
+                    '/signup-atelier.html',
                 );
+
+                return;
             })
             .finally(function () {
                 setSessionLoading(false);
@@ -260,17 +253,7 @@ function App() {
 
             <main id="main-content">
                 <Container fluid className="px-4">
-                    {!userId ? (
-                        <Row className="justify-content-center mt-4">
-                            <Col md={5}>
-                                <AuthCard
-                                    onAuthenticated={
-                                        handleUserAuthenticated
-                                    }
-                                />
-                            </Col>
-                        </Row>
-                    ) : (
+                    {userId && (
                         <ProjectsView
                             userId={userId}
                             currentUser={currentUser}
