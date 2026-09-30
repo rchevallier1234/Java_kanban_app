@@ -1,8 +1,6 @@
 var useState = React.useState;
 var useEffect = React.useEffect;
 var useCallback = React.useCallback;
-var Row = ReactBootstrap.Row;
-var Col = ReactBootstrap.Col;
 var Card = ReactBootstrap.Card;
 var Button = ReactBootstrap.Button;
 var Form = ReactBootstrap.Form;
@@ -10,8 +8,157 @@ var Alert = ReactBootstrap.Alert;
 var Badge = ReactBootstrap.Badge;
 var Spinner = ReactBootstrap.Spinner;
 
+var PRIORITY_OPTIONS = [
+    { value: 'LOW', label: 'Faible', className: 'task-priority-low' },
+    { value: 'MEDIUM', label: 'Moyenne', className: 'task-priority-medium' },
+    { value: 'URGENT', label: 'Urgente', className: 'task-priority-urgent' },
+];
+
+function getPriorityMeta(priority) {
+    var normalized = (priority || 'MEDIUM').toUpperCase();
+    var known = PRIORITY_OPTIONS.find(function (option) { return option.value === normalized; });
+
+    if (known) {
+        return known;
+    }
+
+    return {
+        value: normalized,
+        label: normalized === 'HIGH' ? 'Haute' : normalized,
+        className: normalized === 'HIGH' ? 'task-priority-urgent' : 'task-priority-medium',
+    };
+}
+
+function isTaskOverdue(dueDate, completed) {
+    if (!dueDate || completed) {
+        return false;
+    }
+
+    var parsedDate = new Date(dueDate);
+    return !isNaN(parsedDate.getTime()) && parsedDate.getTime() < Date.now();
+}
+
+function formatTaskDate(dueDate) {
+    if (!dueDate) {
+        return '';
+    }
+
+    var datePart = typeof dueDate === 'string' ? dueDate.slice(0, 10) : '';
+    if (/^\d{4}-\d{2}-\d{2}$/.test(datePart)) {
+        var localParts = datePart.split('-');
+        return `${localParts[2]}/${localParts[1]}/${localParts[0]}`;
+    }
+
+    var parsedDate = new Date(dueDate);
+    if (isNaN(parsedDate.getTime())) {
+        return dueDate;
+    }
+
+    return parsedDate.toLocaleDateString('fr-FR', {
+        day: '2-digit',
+        month: '2-digit',
+        year: 'numeric',
+    });
+}
+
+function getTaskDateInputValue(dueDate) {
+    if (!dueDate) {
+        return '';
+    }
+
+    if (typeof dueDate === 'string' && /^\d{4}-\d{2}-\d{2}/.test(dueDate)) {
+        return dueDate.slice(0, 10);
+    }
+
+    var parsedDate = new Date(dueDate);
+    if (isNaN(parsedDate.getTime())) {
+        return '';
+    }
+
+    return `${parsedDate.getFullYear()}-${String(parsedDate.getMonth() + 1).padStart(2, '0')}-${String(parsedDate.getDate()).padStart(2, '0')}`;
+}
+
+function toApiDueDate(dateValue) {
+    return dateValue ? `${dateValue}T23:59:59.000Z` : null;
+}
+
+function getAssigneeInitials(task, assigneeOptions) {
+    var assignedTo = task.assigned_to || task.assignedTo;
+    var assignee = (assigneeOptions || []).find(function (option) { return option.id === assignedTo; });
+    var label = assignee ? (assignee.email || assignee.id) : assignedTo;
+
+    if (!label) {
+        return '';
+    }
+
+    if (label.includes('@')) {
+        label = label.split('@')[0];
+    }
+
+    var parts = label.replace(/[^a-zA-Z0-9]+/g, ' ').trim().split(' ');
+    return parts.slice(0, 2).map(function (part) { return part.charAt(0); }).join('').toUpperCase() || label.slice(0, 2).toUpperCase();
+}
+
+function TaskCard(props) {
+    var task = props.task;
+    var completed = props.completed;
+    var priority = getPriorityMeta(task.priority);
+    var overdue = isTaskOverdue(task.due_date || task.dueDate, completed);
+    var assignedTo = task.assigned_to || task.assignedTo;
+    var initials = getAssigneeInitials(task, props.assigneeOptions);
+
+    return (
+        <Card
+            className={
+                `kanban-task-card p-2 mb-2 border-0 ` +
+                `${overdue ? 'kanban-task-card-overdue' : ''} ` +
+                `${props.dragging ? 'kanban-task-dragging' : ''}`
+            }
+            draggable
+            onDragStart={props.onDragStart}
+            onDragEnd={props.onDragEnd}>
+                <div className="d-flex justify-content-between align-items-start">
+                <div className="kanban-task-title">{task.title}</div>
+                <div className="d-flex align-items-center">
+                    <Button size="sm" variant="light" className="kanban-task-edit p-0" title="Modifier la tâche" onClick={function () { return props.onEdit(task); }}>
+                        <i className="fas fa-pen fa-xs"></i>
+                    </Button>
+                    <Button size="sm" variant="light" className="kanban-task-delete p-0 ml-1" title="Supprimer la tâche" onClick={function () { return props.onDelete(task.id); }}>
+                        <i className="fas fa-trash-alt fa-xs"></i>
+                    </Button>
+                </div>
+            </div>
+            <div className="task-card-metadata mt-2">
+                <span className={`task-priority-badge ${priority.className}`}>{priority.label}</span>
+                <span className={`task-due-date-badge ${overdue ? 'task-due-date-overdue' : ''}`}>
+                    <i className="far fa-calendar-alt mr-1"></i>{overdue ? 'En retard · ' : ''}{task.due_date || task.dueDate ? formatTaskDate(task.due_date || task.dueDate) : 'Sans échéance'}
+                </span>
+                {assignedTo ? (
+                    <span className="task-assignee-badge" title={`Assignée à ${assignedTo}`}>
+                        <span className="task-assignee-avatar">{initials}</span>
+                    </span>
+                ) : null}
+            </div>
+            {task.description && <div className="kanban-task-description">{task.description}</div>}
+            <div className="kanban-task-actions mt-2 pt-2">
+                <span className="kanban-task-actions-label">Déplacer</span>
+                <div className="kanban-task-actions-group">
+                    {props.columns.map(function (targetColumn) {
+                        return (
+                            <Button key={targetColumn.id} size="sm" variant={targetColumn.id === props.columnId ? 'secondary' : 'outline-secondary'} disabled={targetColumn.id === props.columnId} className="kanban-task-move" onClick={function () { return props.onMove(task.id, targetColumn.id); }}>
+                                {targetColumn.name}
+                            </Button>
+                        );
+                    })}
+                </div>
+            </div>
+        </Card>
+    );
+}
+
 function ProjectsView(props) {
     var userId = props.userId;
+    var currentUser = props.currentUser || {};
     var _useState = useState([]);
     var projects = _useState[0];
     var setProjects = _useState[1];
@@ -60,6 +207,68 @@ function ProjectsView(props) {
     var _useState16 = useState(null);
     var editingTask = _useState16[0];
     var setEditingTask = _useState16[1];
+    var _useState17 = useState(false);
+    var showAddColumn = _useState17[0];
+    var setShowAddColumn = _useState17[1];
+    var _useState18 = useState('');
+    var newColumnName = _useState18[0];
+    var setNewColumnName = _useState18[1];
+    var _useState19 = useState(false);
+    var columnSubmitting = _useState19[0];
+    var setColumnSubmitting = _useState19[1];
+    var _useState20 = useState(null);
+    var editingColumnId = _useState20[0];
+    var setEditingColumnId = _useState20[1];
+    var _useState21 = useState('');
+    var editingColumnName = _useState21[0];
+    var setEditingColumnName = _useState21[1];
+    var _useState22 = useState(null);
+    var draggedColumnId = _useState22[0];
+    var setDraggedColumnId = _useState22[1];
+    var _useState23 = useState(null);
+    var columnDragOverId = _useState23[0];
+    var setColumnDragOverId = _useState23[1];
+
+    var _useState17 = useState(null);
+    var draggedTaskId = _useState17[0];
+    var setDraggedTaskId = _useState17[1];
+
+    var _useState18 = useState(null);
+    var dragOverColumnId = _useState18[0];
+    var setDragOverColumnId = _useState18[1];
+
+    var _useState19 = useState('');
+    var taskPriority = _useState19[0];
+    var setTaskPriority = _useState19[1];
+
+    var _useState20 = useState('');
+    var taskDueDate = _useState20[0];
+    var setTaskDueDate = _useState20[1];
+
+    var _useState21 = useState('');
+    var taskAssignee = _useState21[0];
+    var setTaskAssignee = _useState21[1];
+
+    var _useState22 = useState('');
+    var priorityFilter = _useState22[0];
+    var setPriorityFilter = _useState22[1];
+
+    var _useState23 = useState(false);
+    var hideCompleted = _useState23[0];
+    var setHideCompleted = _useState23[1];
+
+    var _useState24 = useState('created');
+    var taskSort = _useState24[0];
+    var setTaskSort = _useState24[1];
+
+    var assigneeOptions = currentUser.id
+        ? [
+            {
+                id: currentUser.id,
+                email: currentUser.email,
+            },
+        ]
+        : [];
 
     var fetchProjects = useCallback(function () {
         setLoading(true);
@@ -185,7 +394,7 @@ function ProjectsView(props) {
         setTaskSubmitting(true);
         setError(null);
 
-        var body = { title: taskTitle };
+        var body = { title: taskTitle, priority: taskPriority || 'MEDIUM' };
 
         if (taskDescription.trim()) {
             body.description = taskDescription.trim();
@@ -193,6 +402,14 @@ function ProjectsView(props) {
 
         if (taskColumnId) {
             body.columnId = taskColumnId;
+        }
+
+        if (taskDueDate) {
+            body.dueDate = toApiDueDate(taskDueDate);
+        }
+
+        if (taskAssignee) {
+            body.assignedTo = taskAssignee;
         }
 
         apiFetch(`/projects/${selectedProjectId}/tasks`, {
@@ -218,6 +435,9 @@ function ProjectsView(props) {
                 setTaskTitle('');
                 setTaskDescription('');
                 setTaskColumnId('');
+                setTaskPriority('MEDIUM');
+                setTaskDueDate('');
+                setTaskAssignee('');
                 setShowCreateTask(false);
                 return fetchProjectDetails(selectedProjectId);
             })
@@ -239,15 +459,26 @@ function ProjectsView(props) {
         setTaskSubmitting(true);
         setError(null);
 
+        var originalTaskDate = getTaskDateInputValue(editingTask.due_date || editingTask.dueDate);
+        var updateBody = {
+            title: taskTitle,
+            description: taskDescription,
+            priority: taskPriority || 'MEDIUM',
+            assignedTo: taskAssignee || null,
+        };
+
+        // Do not resend an unchanged overdue date: the backend correctly rejects
+        // new dates in the past, but an old task may legitimately already be overdue.
+        if (taskDueDate !== originalTaskDate) {
+            updateBody.dueDate = toApiDueDate(taskDueDate);
+        }
+
         apiFetch(`/api/tasks/${editingTask.id}`, {
             method: 'PATCH',
             headers: {
                 'Content-Type': 'application/json',
             },
-            body: JSON.stringify({
-                title: taskTitle,
-                description: taskDescription,
-            }),
+            body: JSON.stringify(updateBody),
         })
             .then(function (res) {
                 return res.json().then(function (data) {
@@ -265,6 +496,9 @@ function ProjectsView(props) {
                 updateTaskInProject(editingTask.id, {
                     title: data.title,
                     description: data.description,
+                    priority: data.priority,
+                    due_date: data.due_date,
+                    assigned_to: data.assigned_to,
                 });
                 setEditingTask(null);
                 setTaskTitle('');
@@ -281,40 +515,158 @@ function ProjectsView(props) {
     function openEditTask(task) {
         setTaskTitle(task.title || '');
         setTaskDescription(task.description || '');
+        setTaskPriority(task.priority || 'MEDIUM');
+        setTaskDueDate(getTaskDateInputValue(task.due_date || task.dueDate));
+        setTaskAssignee(task.assigned_to || '');
         setEditingTask(task);
         setShowCreateTask(false);
     }
 
-    function handleUpdateTaskStatus(taskId, newColumnId) {
+    function handleUpdateTaskStatus(
+        taskId,
+        newColumnId,
+    ) {
         setError(null);
 
-        apiFetch(`/api/tasks/${taskId}/status`, {
-            method: 'PATCH',
-            headers: {
-                'Content-Type': 'application/json',
+        apiFetch(
+            `/api/tasks/${taskId}/status`,
+            {
+                method: 'PATCH',
+                headers: {
+                    'Content-Type':
+                        'application/json',
+                },
+                body: JSON.stringify({
+                    columnId: newColumnId,
+                }),
             },
-            body: JSON.stringify({
-                columnId: newColumnId,
-            }),
-        })
+        )
             .then(function (res) {
-                return res.json().then(function (data) {
-                    return { res: res, data: data };
-                });
+                return res
+                    .json()
+                    .catch(function () {
+                        return {};
+                    })
+                    .then(function (data) {
+                        return {
+                            res: res,
+                            data: data,
+                        };
+                    });
             })
-            .then(function (_ref5) {
-                var res = _ref5.res;
-                var data = _ref5.data;
-
-                if (!res.ok) {
-                    throw new Error(data.error || 'Impossible de déplacer la tâche');
+            .then(function (result) {
+                if (!result.res.ok) {
+                    throw new Error(
+                        result.data.error ||
+                            'Impossible de déplacer la tâche',
+                    );
                 }
 
-                return fetchProjectDetails(selectedProjectId);
+                return fetchProjectDetails(
+                    selectedProjectId,
+                );
             })
             .catch(function (err) {
                 setError(err.message);
             });
+    }
+
+    function handleTaskDragStart(
+        event,
+        task,
+    ) {
+        event.stopPropagation();
+
+        setDraggedTaskId(task.id);
+
+        event.dataTransfer.effectAllowed = 'move';
+
+        event.dataTransfer.setData(
+            'application/x-kanban-task',
+            task.id,
+        );
+    }
+
+    function handleTaskDragEnd(event) {
+        event.stopPropagation();
+
+        setDraggedTaskId(null);
+        setDragOverColumnId(null);
+    }
+
+    function handleTaskColumnDragOver(
+        event,
+        columnId,
+    ) {
+        var types = Array.from(
+            event.dataTransfer.types || [],
+        );
+
+        if (
+            !types.includes(
+                'application/x-kanban-task',
+            )
+        ) {
+            return;
+        }
+
+        event.preventDefault();
+        event.stopPropagation();
+
+        event.dataTransfer.dropEffect = 'move';
+
+        if (dragOverColumnId !== columnId) {
+            setDragOverColumnId(columnId);
+        }
+    }
+
+    function handleTaskColumnDragLeave(
+        event,
+        columnId,
+    ) {
+        event.stopPropagation();
+
+        setDragOverColumnId(function (current) {
+            return current === columnId
+                ? null
+                : current;
+        });
+    }
+
+    function handleTaskColumnDrop(
+        event,
+        column,
+    ) {
+        var taskId =
+            event.dataTransfer.getData(
+                'application/x-kanban-task',
+            );
+
+        if (!taskId) {
+            return;
+        }
+
+        event.preventDefault();
+        event.stopPropagation();
+
+        setDragOverColumnId(null);
+        setDraggedTaskId(null);
+
+        var alreadyInColumn =
+            (column.tasks || []).some(
+                function (task) {
+                    return task.id === taskId;
+                },
+            );
+
+        if (alreadyInColumn) {
+            return;
+        }
+
+        handleUpdateTaskStatus(
+            taskId,
+            column.id,
+        );
     }
 
     function handleDeleteTask(taskId) {
@@ -336,6 +688,248 @@ function ProjectsView(props) {
             })
             .catch(function (err) {
                 setError(err.message);
+            });
+    }
+
+    function handleCreateColumn(e) {
+        e.preventDefault();
+
+        if (!selectedProjectId || !newColumnName.trim()) {
+            return;
+        }
+
+        setColumnSubmitting(true);
+        setError(null);
+
+        apiFetch(`/projects/${selectedProjectId}/columns`, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+            },
+            body: JSON.stringify({ name: newColumnName.trim() }),
+        })
+            .then(function (res) {
+                return res.json().then(function (data) {
+                    return { res: res, data: data };
+                });
+            })
+            .then(function (_ref6) {
+                var res = _ref6.res;
+                var data = _ref6.data;
+
+                if (!res.ok) {
+                    throw new Error(data.error || 'Impossible de créer la colonne');
+                }
+
+                setNewColumnName('');
+                setShowAddColumn(false);
+                return fetchProjectDetails(selectedProjectId);
+            })
+            .catch(function (err) {
+                setError(err.message);
+            })
+            .finally(function () {
+                setColumnSubmitting(false);
+            });
+    }
+
+    function startEditColumn(column) {
+        setEditingColumnId(column.id);
+        setEditingColumnName(column.name);
+    }
+
+    function cancelEditColumn() {
+        setEditingColumnId(null);
+        setEditingColumnName('');
+    }
+
+    function handleRenameColumn(e) {
+        if (e && e.preventDefault) {
+            e.preventDefault();
+        }
+
+        if (!editingColumnId || !editingColumnName.trim()) {
+            cancelEditColumn();
+            return;
+        }
+
+        var columnId = editingColumnId;
+        var trimmedName = editingColumnName.trim();
+
+        setError(null);
+
+        apiFetch(`/api/columns/${columnId}`, {
+            method: 'PATCH',
+            headers: {
+                'Content-Type': 'application/json',
+            },
+            body: JSON.stringify({ name: trimmedName }),
+        })
+            .then(function (res) {
+                return res.json().then(function (data) {
+                    return { res: res, data: data };
+                });
+            })
+            .then(function (_ref7) {
+                var res = _ref7.res;
+                var data = _ref7.data;
+
+                if (!res.ok) {
+                    throw new Error(data.error || 'Impossible de renommer la colonne');
+                }
+
+                setSelectedProject(function (currentProject) {
+                    if (!currentProject) {
+                        return currentProject;
+                    }
+
+                    return {
+                        ...currentProject,
+                        columns: (currentProject.columns || []).map(function (c) {
+                            return c.id === columnId ? { ...c, name: trimmedName } : c;
+                        }),
+                    };
+                });
+            })
+            .catch(function (err) {
+                setError(err.message);
+            })
+            .finally(function () {
+                cancelEditColumn();
+            });
+    }
+
+    function handleDeleteColumn(columnId) {
+        setError(null);
+
+        apiFetch(`/api/columns/${columnId}`, {
+            method: 'DELETE',
+        })
+            .then(function (res) {
+                if (!res.ok) {
+                    return res.json().catch(function () {
+                        return {};
+                    }).then(function (data) {
+                        throw new Error(data.error || 'Impossible de supprimer la colonne');
+                    });
+                }
+
+                return fetchProjectDetails(selectedProjectId);
+            })
+            .catch(function (err) {
+                setError(err.message);
+            });
+    }
+
+    function handleColumnDragStart(e, columnId) {
+        setDraggedColumnId(columnId);
+        e.dataTransfer.effectAllowed = 'move';
+        e.stopPropagation();
+        e.dataTransfer.setData(
+            'application/x-kanban-column',
+            columnId,
+        );
+    }
+
+    function handleColumnDragEnd() {
+        setDraggedColumnId(null);
+        setColumnDragOverId(null);
+    }
+
+    function handleColumnDragOver(e, columnId) {
+        e.preventDefault();
+        e.dataTransfer.dropEffect = 'move';
+
+        if (columnDragOverId !== columnId) {
+            setColumnDragOverId(columnId);
+        }
+    }
+
+    function handleColumnDragLeave(columnId) {
+        setColumnDragOverId(function (current) {
+            return current === columnId ? null : current;
+        });
+    }
+
+    function computeReorderedColumnIds(draggedId, targetId) {
+        var currentIds = (selectedProject.columns || []).map(function (c) { return c.id; });
+        var fromIndex = currentIds.indexOf(draggedId);
+        var toIndex = currentIds.indexOf(targetId);
+
+        if (fromIndex === -1 || toIndex === -1 || fromIndex === toIndex) {
+            return null;
+        }
+
+        var reordered = currentIds.slice();
+        reordered.splice(fromIndex, 1);
+        reordered.splice(toIndex, 0, draggedId);
+        return reordered;
+    }
+
+    function handleColumnDrop(e, targetColumnId) {
+        e.preventDefault();
+
+        var sourceColumnId =
+            e.dataTransfer.getData(
+                'application/x-kanban-column',
+            );
+
+        if (!sourceColumnId) {
+            return;
+        }
+
+        e.stopPropagation();
+
+        setColumnDragOverId(null);
+        setDraggedColumnId(null);
+
+        if (!sourceColumnId || sourceColumnId === targetColumnId) {
+            return;
+        }
+
+        var reorderedIds = computeReorderedColumnIds(sourceColumnId, targetColumnId);
+        if (!reorderedIds) {
+            return;
+        }
+
+        setError(null);
+        setSelectedProject(function (currentProject) {
+            if (!currentProject) {
+                return currentProject;
+            }
+
+            var columnsById = {};
+            (currentProject.columns || []).forEach(function (c) { columnsById[c.id] = c; });
+
+            return {
+                ...currentProject,
+                columns: reorderedIds.map(function (id) { return columnsById[id]; }),
+            };
+        });
+
+        apiFetch(`/projects/${selectedProjectId}/columns/reorder`, {
+            method: 'PATCH',
+            headers: {
+                'Content-Type': 'application/json',
+            },
+            body: JSON.stringify({ columnIds: reorderedIds }),
+        })
+            .then(function (res) {
+                return res.json().catch(function () { return {}; }).then(function (data) {
+                    return { res: res, data: data };
+                });
+            })
+            .then(function (_ref8) {
+                var res = _ref8.res;
+                var data = _ref8.data;
+
+                if (!res.ok) {
+                    throw new Error(data.error || 'Impossible de réordonner les colonnes');
+                }
+            })
+            .catch(function (err) {
+                setError(err.message);
+                fetchProjectDetails(selectedProjectId);
             });
     }
 
@@ -363,6 +957,24 @@ function ProjectsView(props) {
                     };
                 }),
             };
+        });
+    }
+
+    function getVisibleTasks(column, columnIndex) {
+        var completed = getColumnTone(column.name, columnIndex) === 'done';
+        var visibleTasks = (column.tasks || []).filter(function (task) {
+            return (!priorityFilter || (task.priority || 'MEDIUM').toUpperCase() === priorityFilter) && (!hideCompleted || !completed);
+        });
+
+        return visibleTasks.sort(function (first, second) {
+            if (taskSort === 'priority') {
+                var order = { URGENT: 0, HIGH: 1, MEDIUM: 2, LOW: 3 };
+                return (order[(first.priority || 'MEDIUM').toUpperCase()] || 2) - (order[(second.priority || 'MEDIUM').toUpperCase()] || 2);
+            }
+            if (taskSort === 'dueDate') {
+                return new Date(first.due_date || '9999-12-31').getTime() - new Date(second.due_date || '9999-12-31').getTime();
+            }
+            return 0;
         });
     }
 
@@ -457,87 +1069,285 @@ function ProjectsView(props) {
                                         setTaskTitle('');
                                         setTaskDescription('');
                                         setTaskColumnId('');
+                                        setTaskPriority('MEDIUM');
+                                        setTaskDueDate('');
+                                        setTaskAssignee(currentUser.id || '');
                                     }}
                                 >
                                     Ajouter une tâche
                                 </Button>
 
                                 <div className="mb-3"></div>
+                                <div className="kanban-board-controls mb-3 p-3">
+                                    <Form.Group className="mb-0">
+                                        <Form.Label className="small font-weight-bold">
+                                            Priorité
+                                        </Form.Label>
 
-                                <Row className="kanban-board-row">
+                                        <Form.Control
+                                            as="select"
+                                            size="sm"
+                                            value={priorityFilter}
+                                            onChange={function (event) {
+                                                setPriorityFilter(
+                                                    event.target.value,
+                                                );
+                                            }}
+                                        >
+                                            <option value="">
+                                                Toutes les priorités
+                                            </option>
+
+                                            {PRIORITY_OPTIONS.map(
+                                                function (option) {
+                                                    return (
+                                                        <option
+                                                            key={option.value}
+                                                            value={option.value}
+                                                        >
+                                                            {option.label}
+                                                        </option>
+                                                    );
+                                                },
+                                            )}
+
+                                            <option value="HIGH">
+                                                Haute
+                                            </option>
+                                        </Form.Control>
+                                    </Form.Group>
+
+                                    <Form.Group className="mb-0">
+                                        <Form.Label className="small font-weight-bold">
+                                            Trier par
+                                        </Form.Label>
+
+                                        <Form.Control
+                                            as="select"
+                                            size="sm"
+                                            value={taskSort}
+                                            onChange={function (event) {
+                                                setTaskSort(
+                                                    event.target.value,
+                                                );
+                                            }}
+                                        >
+                                            <option value="created">
+                                                Ordre de création
+                                            </option>
+                                            <option value="priority">
+                                                Priorité
+                                            </option>
+                                            <option value="dueDate">
+                                                Échéance
+                                            </option>
+                                        </Form.Control>
+                                    </Form.Group>
+                                </div>
+
+                                <div className="kanban-board-row">
                                     {(selectedProject.columns || []).map(function (column, index) {
                                         return (
-                                            <Col key={column.id} md={4} className="mb-3">
-                                                <div className={`kanban-col kanban-col-${getColumnTone(column.name, index)}`}>
+                                            <div
+                                                key={column.id}
+                                                className={`kanban-col-wrapper ${columnDragOverId === column.id ? 'kanban-col-drag-over' : ''}`}
+                                                onDragOver={function (e) { return handleColumnDragOver(e, column.id); }}
+                                                onDragLeave={function () { return handleColumnDragLeave(column.id); }}
+                                                onDrop={function (e) { return handleColumnDrop(e, column.id); }}
+                                            >
+                                                <div className={`kanban-col kanban-col-${getColumnTone(column.name, index)} ${draggedColumnId === column.id ? 'kanban-col-dragging' : ''}`}>
                                                     <div className="kanban-col-title">
-                                                        <span>{column.name}</span>
-                                                        <Badge variant="secondary">{(column.tasks || []).length}</Badge>
+                                                        {editingColumnId === column.id ? (
+                                                            <Form.Control
+                                                                size="sm"
+                                                                autoFocus
+                                                                className="kanban-col-rename-input mr-2"
+                                                                value={editingColumnName}
+                                                                onChange={function (e) { return setEditingColumnName(e.target.value); }}
+                                                                onBlur={handleRenameColumn}
+                                                                onKeyDown={function (e) {
+                                                                    if (e.key === 'Enter') {
+                                                                        e.preventDefault();
+                                                                        handleRenameColumn(e);
+                                                                    } else if (e.key === 'Escape') {
+                                                                        cancelEditColumn();
+                                                                    }
+                                                                }}
+                                                            />
+                                                        ) : (
+                                                            <span
+                                                                className="kanban-col-drag-handle"
+                                                                draggable
+                                                                onDragStart={function (e) { return handleColumnDragStart(e, column.id); }}
+                                                                onDragEnd={handleColumnDragEnd}
+                                                                title="Glisser pour réordonner la colonne"
+                                                            >
+                                                                <i className="fas fa-grip-vertical kanban-col-grip"></i>
+                                                                {column.name}
+                                                            </span>
+                                                        )}
+
+                                                        <div className="kanban-col-title-actions">
+                                                            <Badge variant="secondary" className="mr-1">{(column.tasks || []).length}</Badge>
+                                                            {editingColumnId !== column.id && (
+                                                                <React.Fragment>
+                                                                    <Button
+                                                                        size="sm"
+                                                                        variant="light"
+                                                                        className="kanban-col-action-btn"
+                                                                        title="Renommer la colonne"
+                                                                        onClick={function () { return startEditColumn(column); }}
+                                                                    >
+                                                                        <i className="fas fa-pen fa-xs"></i>
+                                                                    </Button>
+                                                                    <Button
+                                                                        size="sm"
+                                                                        variant="light"
+                                                                        className="kanban-col-action-btn kanban-col-delete"
+                                                                        title="Supprimer la colonne"
+                                                                        onClick={function () { return handleDeleteColumn(column.id); }}
+                                                                    >
+                                                                        <i className="fas fa-trash-alt fa-xs"></i>
+                                                                    </Button>
+                                                                </React.Fragment>
+                                                            )}
+                                                        </div>
                                                     </div>
 
-                                                    <div className="kanban-col-content">
-                                                        {(column.tasks || []).length === 0 ? (
-                                                            <div className="text-muted text-center small mt-3" style={{ opacity: 0.7 }}>
+                                                    <div
+                                                        className={
+                                                            `kanban-col-content ` +
+                                                            `${dragOverColumnId === column.id
+                                                                ? 'kanban-col-content-drag-over'
+                                                                : ''}`
+                                                        }
+                                                        onDragOver={function (event) {
+                                                            handleTaskColumnDragOver(
+                                                                event,
+                                                                column.id,
+                                                            );
+                                                        }}
+                                                        onDragLeave={function (event) {
+                                                            handleTaskColumnDragLeave(
+                                                                event,
+                                                                column.id,
+                                                            );
+                                                        }}
+                                                        onDrop={function (event) {
+                                                            handleTaskColumnDrop(
+                                                                event,
+                                                                column,
+                                                            );
+                                                        }}
+                                                    >
+                                                        {getVisibleTasks(column, index).length === 0 ? (
+                                                            <div
+                                                                className="text-muted text-center small mt-3"
+                                                                style={{ opacity: 0.7 }}
+                                                            >
                                                                 Aucune tâche
                                                             </div>
                                                         ) : (
-                                                            column.tasks.map(function (task) {
-                                                                return (
-                                                                    <Card key={task.id} className="kanban-task-card p-2 mb-2 border-0">
-                                                                        <div className="d-flex justify-content-between align-items-start">
-                                                                            <div className="kanban-task-title">{task.title}</div>
-                                                                            <div className="d-flex align-items-center">
-                                                                                <Button
-                                                                                    size="sm"
-                                                                                    variant="light"
-                                                                                    className="kanban-task-edit p-0"
-                                                                                    title="Modifier la tâche"
-                                                                                    onClick={function () { return openEditTask(task); }}
-                                                                                >
-                                                                                    <i className="fas fa-pen fa-xs"></i>
-                                                                                </Button>
-                                                                                <Button
-                                                                                    size="sm"
-                                                                                    variant="light"
-                                                                                    className="kanban-task-delete p-0 ml-1"
-                                                                                    title="Supprimer la tâche"
-                                                                                    onClick={function () { return handleDeleteTask(task.id); }}
-                                                                                >
-                                                                                    <i className="fas fa-trash-alt fa-xs"></i>
-                                                                                </Button>
-                                                                            </div>
-                                                                        </div>
-                                                                        {task.description && (
-                                                                            <div className="kanban-task-description">{task.description}</div>
-                                                                        )}
-                                                                        <div className="kanban-task-actions mt-2 pt-2">
-                                                                            <span className="kanban-task-actions-label">Déplacer</span>
-                                                                            <div className="kanban-task-actions-group">
-                                                                                {(selectedProject.columns || []).map(function (targetColumn) {
-                                                                                    return (
-                                                                                        <Button
-                                                                                            key={targetColumn.id}
-                                                                                            size="sm"
-                                                                                            variant={targetColumn.id === column.id ? 'secondary' : 'outline-secondary'}
-                                                                                            disabled={targetColumn.id === column.id}
-                                                                                            className="kanban-task-move"
-                                                                                            onClick={function () { return handleUpdateTaskStatus(task.id, targetColumn.id); }}
-                                                                                        >
-                                                                                            {targetColumn.name}
-                                                                                        </Button>
-                                                                                    );
-                                                                                })}
-                                                                            </div>
-                                                                        </div>
-                                                                    </Card>
-                                                                );
-                                                            })
+                                                            getVisibleTasks(column, index).map(
+                                                                function (task) {
+                                                                    return (
+                                                                        <TaskCard
+                                                                            key={task.id}
+                                                                            task={task}
+                                                                            completed={
+                                                                                getColumnTone(
+                                                                                    column.name,
+                                                                                    index,
+                                                                                ) === 'done'
+                                                                            }
+                                                                            columnId={column.id}
+                                                                            columns={
+                                                                                selectedProject.columns ||
+                                                                                []
+                                                                            }
+                                                                            assigneeOptions={
+                                                                                assigneeOptions
+                                                                            }
+                                                                            dragging={
+                                                                                draggedTaskId ===
+                                                                                task.id
+                                                                            }
+                                                                            onDragStart={function (
+                                                                                event,
+                                                                            ) {
+                                                                                handleTaskDragStart(
+                                                                                    event,
+                                                                                    task,
+                                                                                );
+                                                                            }}
+                                                                            onDragEnd={
+                                                                                handleTaskDragEnd
+                                                                            }
+                                                                            onEdit={openEditTask}
+                                                                            onDelete={
+                                                                                handleDeleteTask
+                                                                            }
+                                                                            onMove={
+                                                                                handleUpdateTaskStatus
+                                                                            }
+                                                                        />
+                                                                    );
+                                                                },
+                                                            )
                                                         )}
                                                     </div>
                                                 </div>
-                                            </Col>
+                                            </div>
                                         );
                                     })}
-                                </Row>
+
+                                    <div className="kanban-add-column-wrapper">
+                                        {showAddColumn ? (
+                                            <Form onSubmit={handleCreateColumn} className="kanban-add-column-form">
+                                                <Form.Control
+                                                    size="sm"
+                                                    autoFocus
+                                                    className="mb-2"
+                                                    placeholder="Nom de la colonne"
+                                                    value={newColumnName}
+                                                    onChange={function (e) { return setNewColumnName(e.target.value); }}
+                                                    onKeyDown={function (e) {
+                                                        if (e.key === 'Escape') {
+                                                            setShowAddColumn(false);
+                                                            setNewColumnName('');
+                                                        }
+                                                    }}
+                                                />
+                                                <div className="d-flex gap-2">
+                                                    <Button
+                                                        size="sm"
+                                                        variant="primary"
+                                                        type="submit"
+                                                        disabled={columnSubmitting || !newColumnName.trim()}
+                                                    >
+                                                        {columnSubmitting ? 'Ajout...' : 'Ajouter'}
+                                                    </Button>
+                                                    <Button
+                                                        size="sm"
+                                                        variant="outline-secondary"
+                                                        type="button"
+                                                        onClick={function () { setShowAddColumn(false); setNewColumnName(''); }}
+                                                    >
+                                                        Annuler
+                                                    </Button>
+                                                </div>
+                                            </Form>
+                                        ) : (
+                                            <button
+                                                type="button"
+                                                className="kanban-add-column-trigger"
+                                                onClick={function () { return setShowAddColumn(true); }}
+                                            >
+                                                <i className="fas fa-plus mr-2"></i> Ajouter une colonne
+                                            </button>
+                                        )}
+                                    </div>
+                                </div>
                             </div>
                         )}
                 </Card>
@@ -592,6 +1402,26 @@ function ProjectsView(props) {
                                     })}
                                 </Form.Control>
                             </Form.Group>
+                            <div className="task-form-metadata-row">
+                                <Form.Group className="mb-3">
+                                    <Form.Label className="small font-weight-bold">Priorité</Form.Label>
+                                    <Form.Control as="select" value={taskPriority} onChange={function (e) { return setTaskPriority(e.target.value); }}>
+                                        {PRIORITY_OPTIONS.map(function (option) { return <option key={option.value} value={option.value}>{option.label}</option>; })}
+                                        <option value="HIGH">Haute</option>
+                                    </Form.Control>
+                                </Form.Group>
+                                <Form.Group className="mb-3">
+                                    <Form.Label className="small font-weight-bold">Date d'échéance</Form.Label>
+                                    <Form.Control type="date" value={taskDueDate} onChange={function (e) { return setTaskDueDate(e.target.value); }} />
+                                </Form.Group>
+                            </div>
+                            <Form.Group className="mb-3">
+                                <Form.Label className="small font-weight-bold">Assignée à</Form.Label>
+                                <Form.Control as="select" value={taskAssignee} onChange={function (e) { return setTaskAssignee(e.target.value); }}>
+                                    <option value="">Non assignée</option>
+                                    {assigneeOptions.map(function (assignee) { return <option key={assignee.id} value={assignee.id}>{assignee.email || assignee.id}</option>; })}
+                                </Form.Control>
+                            </Form.Group>
                             <div className="d-flex justify-content-end gap-2 project-popup-actions">
                                 <Button variant="outline-secondary" type="button" onClick={function () { return setShowCreateTask(false); }}>
                                     Annuler
@@ -640,6 +1470,26 @@ function ProjectsView(props) {
                                     value={taskDescription}
                                     onChange={function (e) { return setTaskDescription(e.target.value); }}
                                 />
+                            </Form.Group>
+                            <div className="task-form-metadata-row">
+                                <Form.Group className="mb-3">
+                                    <Form.Label className="small font-weight-bold">Priorité</Form.Label>
+                                    <Form.Control as="select" value={taskPriority} onChange={function (e) { return setTaskPriority(e.target.value); }}>
+                                        {PRIORITY_OPTIONS.map(function (option) { return <option key={option.value} value={option.value}>{option.label}</option>; })}
+                                        <option value="HIGH">Haute</option>
+                                    </Form.Control>
+                                </Form.Group>
+                                <Form.Group className="mb-3">
+                                    <Form.Label className="small font-weight-bold">Date d'échéance</Form.Label>
+                                    <Form.Control type="date" value={taskDueDate} onChange={function (e) { return setTaskDueDate(e.target.value); }} />
+                                </Form.Group>
+                            </div>
+                            <Form.Group className="mb-3">
+                                <Form.Label className="small font-weight-bold">Assignée à</Form.Label>
+                                <Form.Control as="select" value={taskAssignee} onChange={function (e) { return setTaskAssignee(e.target.value); }}>
+                                    <option value="">Non assignée</option>
+                                    {assigneeOptions.map(function (assignee) { return <option key={assignee.id} value={assignee.id}>{assignee.email || assignee.id}</option>; })}
+                                </Form.Control>
                             </Form.Group>
                             <div className="d-flex justify-content-end gap-2 project-popup-actions">
                                 <Button variant="outline-secondary" type="button" onClick={function () { return setEditingTask(null); }}>

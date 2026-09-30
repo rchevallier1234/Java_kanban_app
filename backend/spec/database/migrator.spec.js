@@ -17,12 +17,14 @@ describe('Database Migrator (MySQL)', () => {
             expect(applied).toEqual([
                 '001_create_users_table',
                 '002_create_kanban_tables',
+                '003_add_task_priority_deadline_assignee',
             ]);
 
             const rows = await migrator.getAppliedMigrations();
-            expect(rows).toHaveLength(2);
+            expect(rows).toHaveLength(3);
             expect(rows[0].name).toBe('001_create_users_table');
             expect(rows[1].name).toBe('002_create_kanban_tables');
+            expect(rows[2].name).toBe('003_add_task_priority_deadline_assignee');
 
             expect(db.tables.has('schema_migrations')).toBe(true);
             expect(db.tables.has('users')).toBe(true);
@@ -43,9 +45,17 @@ describe('Database Migrator (MySQL)', () => {
             await migrator.up();
 
             const rolledBackFirst = await migrator.down(1);
-            expect(rolledBackFirst).toEqual(['002_create_kanban_tables']);
+            expect(rolledBackFirst).toEqual(['003_add_task_priority_deadline_assignee']);
 
             let remaining = await migrator.getAppliedMigrations();
+            expect(remaining).toHaveLength(2);
+            expect(remaining[0].name).toBe('001_create_users_table');
+            expect(remaining[1].name).toBe('002_create_kanban_tables');
+
+            const rolledBackSecond = await migrator.down(1);
+            expect(rolledBackSecond).toEqual(['002_create_kanban_tables']);
+
+            remaining = await migrator.getAppliedMigrations();
             expect(remaining).toHaveLength(1);
             expect(remaining[0].name).toBe('001_create_users_table');
 
@@ -54,8 +64,8 @@ describe('Database Migrator (MySQL)', () => {
             expect(db.tables.has('tasks')).toBe(false);
             expect(db.tables.has('users')).toBe(true);
 
-            const rolledBackSecond = await migrator.down(1);
-            expect(rolledBackSecond).toEqual(['001_create_users_table']);
+            const rolledBackThird = await migrator.down(1);
+            expect(rolledBackThird).toEqual(['001_create_users_table']);
 
             remaining = await migrator.getAppliedMigrations();
             expect(remaining).toHaveLength(0);

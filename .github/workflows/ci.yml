@@ -5,8 +5,8 @@ on:
   pull_request:
   workflow_dispatch:
 
-# Epitech org runners: GitHub-hosted labels like ubuntu-latest are not used.
-# See repo Actions → Runners (self-hosted tab).
+# Epitech org runners: GitHub-hosted labels like ubuntu-latest hit budget limits.
+# Use self-hosted runners as instructed.
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
@@ -35,8 +35,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/setup-node
-      - name: Run tests with coverage
-        run: npm test --prefix backend -- --coverage --watchAll=false --forceExit
+      - name: Run frontend tests
+        run: npm test --prefix frontend
+      - name: Run backend coverage
+        run: npm run coverage --prefix backend -- --watchAll=false --forceExit
       - name: Upload coverage report
         if: always()
         uses: actions/upload-artifact@v4
@@ -82,3 +84,4 @@ jobs:
               }]
             }' \
             "${{ secrets.DISCORD_WEBHOOK }}"
+

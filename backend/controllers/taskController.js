@@ -1,12 +1,27 @@
 const taskService = require('../services/taskService');
+const logger = require('../logger');
 
 async function create(req, res) {
     try {
         const userId = req.user?.id;
         const { projectId } = req.params;
-        const { title, description, columnId } = req.body || {};
+        const { title, description, columnId, priority, dueDate, due_date, assignedTo, assigned_to } = req.body || {};
 
-        const task = await taskService.createTask(userId, projectId, { title, description, columnId });
+        const task = await taskService.createTask(userId, projectId, {
+            title,
+            description,
+            columnId,
+            priority,
+            dueDate,
+            due_date,
+            assignedTo,
+            assigned_to,
+        });
+        logger.info('task created', {
+            taskId: task.id,
+            projectId,
+            userId,
+        });
         return res.status(201).json(task);
     } catch (error) {
         if (
@@ -15,7 +30,12 @@ async function create(req, res) {
             error.code === 'INVALID_COLUMN_ID' ||
             error.code === 'INVALID_PROJECT_ID' ||
             error.code === 'COLUMN_NOT_IN_PROJECT' ||
-            error.code === 'NO_COLUMNS_IN_PROJECT'
+            error.code === 'NO_COLUMNS_IN_PROJECT' ||
+            error.code === 'INVALID_PRIORITY' ||
+            error.code === 'INVALID_DUE_DATE' ||
+            error.code === 'PAST_DUE_DATE' ||
+            error.code === 'INVALID_ASSIGNEE' ||
+            error.code === 'USER_NOT_FOUND'
         ) {
             return res.status(400).json({
                 error: error.message,
@@ -28,7 +48,7 @@ async function create(req, res) {
             });
         }
 
-        console.error('Failed to create task:', error);
+        logger.error('Failed to create task', { error });
         return res.status(500).json({
             error: 'Failed to create task',
         });
@@ -42,6 +62,11 @@ async function updateStatus(req, res) {
         const { columnId } = req.body || {};
 
         const task = await taskService.updateTaskStatus(userId, id, columnId);
+        logger.info('task status updated', {
+            taskId: id,
+            columnId,
+            userId,
+        });
         return res.status(200).json(task);
     } catch (error) {
         if (
@@ -60,7 +85,7 @@ async function updateStatus(req, res) {
             });
         }
 
-        console.error('Failed to update task status:', error);
+        logger.error('Failed to update task status', { error });
         return res.status(500).json({
             error: 'Failed to update task status',
         });
@@ -79,22 +104,39 @@ async function update(req, res) {
             });
         }
 
-        const allowedKeys = ['title', 'description'];
+        const allowedKeys = ['title', 'description', 'priority', 'dueDate', 'due_date', 'assignedTo', 'assigned_to'];
         const payloadKeys = Object.keys(payload);
         if (payloadKeys.length === 0 || payloadKeys.some(key => !allowedKeys.includes(key))) {
             return res.status(400).json({
-                error: 'Only title and description can be updated',
+                error: 'Only title, description, priority, due_date, and assigned_to can be updated',
             });
         }
 
-        const { title, description } = payload;
-        const task = await taskService.updateTask(userId, id, { title, description });
+        const { title, description, priority, dueDate, due_date, assignedTo, assigned_to } = payload;
+        const task = await taskService.updateTask(userId, id, {
+            title,
+            description,
+            priority,
+            dueDate,
+            due_date,
+            assignedTo,
+            assigned_to,
+        });
+        logger.info('task updated', {
+            taskId: id,
+            userId,
+        });
         return res.status(200).json(task);
     } catch (error) {
         if (
             error.code === 'INVALID_TASK_ID' ||
             error.code === 'INVALID_TITLE' ||
-            error.code === 'INVALID_DESCRIPTION'
+            error.code === 'INVALID_DESCRIPTION' ||
+            error.code === 'INVALID_PRIORITY' ||
+            error.code === 'INVALID_DUE_DATE' ||
+            error.code === 'PAST_DUE_DATE' ||
+            error.code === 'INVALID_ASSIGNEE' ||
+            error.code === 'USER_NOT_FOUND'
         ) {
             return res.status(400).json({
                 error: error.message,
@@ -107,7 +149,7 @@ async function update(req, res) {
             });
         }
 
-        console.error('Failed to update task:', error);
+        logger.error('Failed to update task', { error });
         return res.status(500).json({
             error: 'Failed to update task',
         });
@@ -120,6 +162,10 @@ async function remove(req, res) {
         const { id } = req.params;
 
         await taskService.deleteTask(userId, id);
+        logger.info('task deleted', {
+            taskId: id,
+            userId,
+        });
         return res.status(204).send();
     } catch (error) {
         if (error.code === 'INVALID_TASK_ID') {
@@ -134,7 +180,7 @@ async function remove(req, res) {
             });
         }
 
-        console.error('Failed to delete task:', error);
+        logger.error('Failed to delete task', { error });
         return res.status(500).json({
             error: 'Failed to delete task',
         });
