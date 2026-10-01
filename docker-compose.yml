@@ -11,6 +11,7 @@ services:
     volumes:
       - certbot_www:/var/www/certbot
       - nginx_ssl:/etc/nginx/ssl
+      - ./frontend/static:/usr/share/nginx/html:ro
     depends_on:
       - backend
       - websocket-handler
@@ -18,7 +19,7 @@ services:
 
   certbot:
     image: certbot/certbot:latest
-    entrypoint: ["/bin/sh", "/opt/certbot/run.sh"]
+    entrypoint: [ "/bin/sh", "/opt/certbot/run.sh" ]
     environment:
       DOMAIN: ${DOMAIN:-localhost}
       CERTBOT_EMAIL: ${CERTBOT_EMAIL:-}
@@ -80,7 +81,7 @@ services:
     image: legacyepitechacr13.azurecr.io/backend:latest
     build:
       context: ./backend
-    command: ["node", "notifier.js"]
+    command: [ "node", "notifier.js" ]
     environment:
       NODE_ENV: production
       REDIS_HOST: redis
@@ -92,9 +93,10 @@ services:
     restart: unless-stopped
 
   websocket-handler:
+    image: legacyepitechacr13.azurecr.io/backend:latest
     build:
       context: ./backend
-    command: ["node", "websocket.js"]
+    command: [ "node", "websocket.js" ]
     ports:
       - "${WEBSOCKET_PORT:-3002}:3002"
     environment:
@@ -112,13 +114,7 @@ services:
       REDIS_PORT: 6379
       WEBSOCKET_CONSUMER_GROUP: websocket-handler
     healthcheck:
-      test:
-        [
-          "CMD",
-          "node",
-          "-e",
-          "fetch('http://127.0.0.1:3002/health').then((r) => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))",
-        ]
+      test: [ "CMD", "node", "-e", "fetch('http://127.0.0.1:3002/health').then((r) => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))" ]
       interval: 10s
       timeout: 3s
       retries: 6
@@ -139,11 +135,7 @@ services:
     volumes:
       - mysql_data:/var/lib/mysql
     healthcheck:
-      test:
-        [
-          "CMD-SHELL",
-          "mysqladmin ping -h 127.0.0.1 -uroot -p$$MYSQL_ROOT_PASSWORD --silent",
-        ]
+      test: [ "CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p$$MYSQL_ROOT_PASSWORD --silent" ]
       interval: 5s
       timeout: 5s
       retries: 20
@@ -152,9 +144,9 @@ services:
 
   redis:
     image: redis:7-alpine
-    command: ["redis-server", "--appendonly", "no"]
+    command: [ "redis-server", "--appendonly", "no" ]
     healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
+      test: [ "CMD", "redis-cli", "ping" ]
       interval: 5s
       timeout: 3s
       retries: 10
@@ -176,7 +168,7 @@ services:
       - ./observability/prometheus.yml:/etc/prometheus/prometheus.yml:ro,z
       - prometheus_data:/prometheus
     healthcheck:
-      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:9090/-/ready"]
+      test: [ "CMD", "wget", "-q", "--spider", "http://127.0.0.1:9090/-/ready" ]
       interval: 5s
       timeout: 5s
       retries: 20
@@ -228,7 +220,7 @@ services:
   otel-collector:
     image: otel/opentelemetry-collector-contrib:0.111.0
     hostname: otel-collector
-    command: ["--config=/etc/otelcol-contrib/config.yaml"]
+    command: [ "--config=/etc/otelcol-contrib/config.yaml" ]
     environment:
       GODEBUG: netdns=go
     ports:
@@ -245,14 +237,7 @@ services:
       prometheus:
         condition: service_healthy
     healthcheck:
-      test:
-        [
-          "CMD",
-          "wget",
-          "-q",
-          "--spider",
-          "http://127.0.0.1:13133/",
-        ]
+      test: [ "CMD", "wget", "-q", "--spider", "http://127.0.0.1:13133/" ]
       interval: 5s
       timeout: 3s
       retries: 12

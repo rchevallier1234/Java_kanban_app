@@ -13,34 +13,107 @@
 
     <title>Atelier — Invitation</title>
 
+    <script src="/js/theme.js"></script>
+
     <style>
+        :root {
+            --ink: #1c2b3a;
+            --paper: #f6f5f1;
+            --surface: #ffffff;
+            --sable: #ddd9cf;
+            --sapin: #2f6f5e;
+            --sapin-dark: #24594b;
+            --sapin-text: #2f6f5e;
+            --gray: #6b7785;
+            --danger: #b23a2e;
+            --danger-bg: #fbded9;
+            --success-bg: #dce8e4;
+        }
+
+        :root[data-theme="dark"] {
+            --ink: #e9e6df;
+            --paper: #12181f;
+            --surface: #1b222a;
+            --sable: #31404d;
+            --sapin: #357d66;
+            --sapin-dark: #2c6a55;
+            --sapin-text: #57c39d;
+            --gray: #a9b2bb;
+            --danger: #e2685c;
+            --danger-bg: #2d1816;
+            --success-bg: #152b24;
+        }
+
         * {
             box-sizing: border-box;
         }
 
+        :focus-visible {
+            outline: 3px solid var(--sapin);
+            outline-offset: 2px;
+        }
+
+        .skip-link {
+            position: absolute;
+            top: -50px;
+            left: 16px;
+            z-index: 1000;
+            padding: 10px 16px;
+            background: var(--sapin);
+            color: #ffffff;
+            font-weight: 600;
+            border-radius: 6px;
+            text-decoration: none;
+            transition: top 0.15s ease;
+        }
+
+        .skip-link:focus {
+            top: 16px;
+        }
+
         body {
             display: flex;
+            flex-direction: column;
             align-items: center;
             justify-content: center;
             min-height: 100vh;
             margin: 0;
             padding: 24px;
-            color: #1c2b3a;
-            background: #f6f5f1;
+            color: var(--ink);
+            background: var(--paper);
             font-family: system-ui, sans-serif;
+            transition: background 0.15s ease, color 0.15s ease;
+        }
+
+        .theme-toggle {
+            position: fixed;
+            top: 20px;
+            right: 20px;
+            padding: 8px 14px;
+            color: var(--ink) !important;
+            background: transparent !important;
+            border: 1px solid var(--sable);
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 13px;
+            font-weight: 600;
+        }
+
+        .theme-toggle:hover {
+            border-color: var(--sapin);
         }
 
         .invitation-card {
             width: 100%;
             max-width: 520px;
             padding: 40px;
-            background: #ffffff;
-            border: 1px solid #ddd9cf;
+            background: var(--surface);
+            border: 1px solid var(--sable);
             border-radius: 12px;
         }
 
         .logo {
-            color: #1c2b3a;
+            color: var(--ink);
             font-size: 20px;
             font-weight: 700;
             text-decoration: none;
@@ -49,6 +122,7 @@
         h1 {
             margin: 28px 0 12px;
             font-size: 26px;
+            color: var(--ink);
         }
 
         p {
@@ -58,13 +132,13 @@
         .project {
             margin: 24px 0;
             padding: 20px;
-            background: #f6f5f1;
+            background: var(--paper);
             border-radius: 8px;
         }
 
         .project-label {
             margin: 0 0 6px;
-            color: #6b7785;
+            color: var(--gray);
             font-size: 12px;
             font-weight: 600;
             text-transform: uppercase;
@@ -74,12 +148,13 @@
             margin: 0;
             font-size: 20px;
             font-weight: 700;
+            color: var(--ink);
         }
 
         .invited-email,
         .expiration {
             margin: 8px 0 0;
-            color: #6b7785;
+            color: var(--gray);
             font-size: 13px;
         }
 
@@ -105,14 +180,24 @@
 
         .primary {
             color: #ffffff;
-            background: #2f6f5e;
-            border: 1px solid #2f6f5e;
+            background: var(--sapin);
+            border: 1px solid var(--sapin);
+        }
+
+        .primary:hover:not(:disabled) {
+            background: var(--sapin-dark);
+            border-color: var(--sapin-dark);
         }
 
         .secondary {
-            color: #2f6f5e;
+            color: var(--sapin-text);
             background: transparent;
-            border: 1px solid #2f6f5e;
+            border: 1px solid var(--sapin);
+        }
+
+        .secondary:hover {
+            background: rgba(47, 111, 94, 0.08);
+            text-decoration: underline;
         }
 
         button:disabled {
@@ -130,19 +215,33 @@
 
         .banner.error {
             display: block;
-            color: #9d2f25;
-            background: #fbded9;
+            color: var(--danger);
+            background: var(--danger-bg);
+            border: 1px solid var(--danger);
         }
 
         .banner.success {
             display: block;
-            color: #24594b;
-            background: #dce8e4;
+            color: var(--sapin-text);
+            background: var(--success-bg);
+            border: 1px solid var(--sapin);
         }
 
         .loading {
             margin-top: 24px;
-            color: #6b7785;
+            color: var(--gray);
+        }
+
+        .page-footer {
+            margin-top: 24px;
+            font-size: 12px;
+            color: var(--gray);
+            text-align: center;
+        }
+
+        .page-footer a {
+            color: var(--sapin-text);
+            text-decoration: underline;
         }
 
         [hidden] {
@@ -162,17 +261,26 @@
 </head>
 
 <body>
-    <main class="invitation-card">
-        <a class="logo" href="/">
+    <a href="#main-content" class="skip-link">Aller au contenu principal</a>
+
+    <button
+        id="theme-toggle"
+        type="button"
+        class="theme-toggle"
+        aria-label="Basculer entre le mode clair et le mode sombre"
+    ></button>
+
+    <main id="main-content" class="invitation-card" role="main">
+        <a class="logo" href="/index.html">
             Atelier
         </a>
 
-        <p id="loading" class="loading">
+        <p id="loading" class="loading" aria-live="polite">
             Chargement de l’invitation…
         </p>
 
-        <section id="content" hidden>
-            <h1>Invitation à collaborer</h1>
+        <section id="content" hidden aria-labelledby="invitation-title">
+            <h1 id="invitation-title">Invitation à collaborer</h1>
 
             <p>
                 Vous avez été invité à rejoindre un projet
@@ -210,7 +318,7 @@
                 </button>
 
                 <a
-                    href="/"
+                    href="/index.html"
                     class="button-link secondary"
                 >
                     Refuser
@@ -221,10 +329,22 @@
         <p
             id="banner"
             class="banner"
+            role="alert"
+            aria-live="assertive"
         ></p>
     </main>
 
+    <footer class="page-footer" role="contentinfo">
+        <p>
+            <a href="/accessibilite.html">Accessibilité : partiellement conforme (RGAA 4.1)</a>
+        </p>
+    </footer>
+
     <script src="/js/config.js"></script>
+
+    <script>
+        initThemeToggle('theme-toggle');
+    </script>
 
     <script>
         const API_BASE =

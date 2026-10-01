@@ -18,13 +18,44 @@
         href="css/font-awesome/all.min.css"
     >
     <link
+        rel="preconnect"
+        href="https://fonts.googleapis.com"
+    >
+    <link
+        rel="preconnect"
+        href="https://fonts.gstatic.com"
+        crossorigin
+    >
+    <link
         href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap"
         rel="stylesheet"
     >
 
-    <title>Kanban Projects</title>
+    <title>Atelier — Tableau de bord Kanban</title>
 
     <style>
+        :focus-visible {
+            outline: 3px solid var(--brand-green);
+            outline-offset: 2px;
+        }
+
+        .skip-link {
+            position: absolute;
+            top: -50px;
+            left: 16px;
+            z-index: 2000;
+            padding: 10px 16px;
+            background: var(--brand-green);
+            color: #ffffff;
+            font-weight: 600;
+            border-radius: 6px;
+            text-decoration: none;
+            transition: top 0.15s ease;
+        }
+
+        .skip-link:focus {
+            top: 16px;
+        }
         :root {
             --board-ink: #12304b;
             --board-ink-rgb: 18, 48, 75;
@@ -181,6 +212,18 @@
             border-radius: 16px;
         }
 
+        .kanban-col-todo {
+            background: var(--board-todo);
+        }
+
+        .kanban-col-doing {
+            background: var(--board-doing);
+        }
+
+        .kanban-col-done {
+            background: var(--board-done);
+        }
+
         .kanban-col-dragging {
             opacity: 0.5;
         }
@@ -195,7 +238,7 @@
         .kanban-col-grip {
             margin-right: 8px;
             font-size: 0.7rem;
-            opacity: 0.35;
+            opacity: 0.6;
         }
 
         .kanban-col-title-actions {
@@ -205,24 +248,39 @@
         }
 
         .kanban-col-action-btn {
-            width: 22px;
-            height: 22px;
+            width: 28px;
+            height: 28px;
+            min-width: 28px;
+            min-height: 28px;
+            margin: 0 1px;
             display: inline-flex;
             align-items: center;
             justify-content: center;
-            padding: 0 !important;
+            padding: 4px !important;
             border: none !important;
+            border-radius: 6px !important;
             background: transparent !important;
-            color: rgba(18, 48, 75, 0.5) !important;
+            color: var(--board-ink) !important;
+            opacity: 0.8;
             box-shadow: none !important;
         }
 
         .kanban-col-action-btn:hover {
+            opacity: 1;
             color: var(--board-ink) !important;
+            background: rgba(var(--board-ink-rgb), 0.08) !important;
+        }
+
+        .kanban-col-action-btn:disabled {
+            opacity: 0.25 !important;
+            cursor: not-allowed;
+            background: transparent !important;
         }
 
         .kanban-col-action-btn.kanban-col-delete:hover {
+            opacity: 1;
             color: #c34b3e !important;
+            background: var(--delete-bg) !important;
         }
 
         .kanban-col-rename-input {
@@ -386,6 +444,36 @@
         .task-due-date-overdue {
             color: #9d2f25;
             background: #fbded9;
+        }
+
+        :root[data-theme="dark"] .task-priority-low {
+            color: #72e09b;
+            background: #143521;
+        }
+
+        :root[data-theme="dark"] .task-priority-medium {
+            color: #ffd875;
+            background: #3b2e07;
+        }
+
+        :root[data-theme="dark"] .task-priority-urgent {
+            color: #f79285;
+            background: #3d1713;
+        }
+
+        :root[data-theme="dark"] .task-due-date-badge {
+            color: #a4d2e8;
+            background: #152c38;
+        }
+
+        :root[data-theme="dark"] .task-due-date-overdue {
+            color: #f79285;
+            background: #3d1713;
+        }
+
+        :root[data-theme="dark"] .kanban-task-card-overdue {
+            border-color: #f79285 !important;
+            background: #241918;
         }
 
         .task-assignee-avatar {
@@ -808,12 +896,23 @@
             border: 1px solid rgba(var(--board-border-rgb), 0.55);
         }
 
+        .kanban-board-controls {
+            background: rgba(var(--board-card-rgb), 0.7);
+            border: 1px solid var(--board-border);
+            border-radius: 12px;
+        }
+
+        :root[data-theme="dark"] .kanban-board-controls {
+            background: rgba(var(--board-card-rgb), 0.9);
+            border-color: var(--board-border);
+        }
+
         :root[data-theme="dark"] .text-muted {
-            color: rgba(var(--board-ink-rgb), 0.65) !important;
+            color: rgba(var(--board-ink-rgb), 0.75) !important;
         }
 
         :root[data-theme="dark"] .border {
-            border-color: rgba(var(--board-ink-rgb), 0.16) !important;
+            border-color: rgba(var(--board-ink-rgb), 0.2) !important;
         }
 
         :root[data-theme="dark"] .bg-light {
@@ -837,9 +936,33 @@
             background-color: var(--board-card);
         }
 
+        :root[data-theme="dark"] .theme-toggle {
+            color: #ffffff !important;
+            background: rgba(255, 255, 255, 0.08) !important;
+            border-color: rgba(255, 255, 255, 0.25) !important;
+        }
+
+        :root[data-theme="dark"] .theme-toggle:hover {
+            background: rgba(255, 255, 255, 0.16) !important;
+            border-color: var(--brand-green-text) !important;
+        }
+
+        :root[data-theme="dark"] .btn-outline-primary {
+            color: var(--brand-green-text) !important;
+            border-color: var(--brand-green-text) !important;
+            background: rgba(87, 195, 157, 0.1) !important;
+        }
+
+        :root[data-theme="dark"] .btn-outline-primary:hover {
+            color: #ffffff !important;
+            background-color: var(--brand-green) !important;
+            border-color: var(--brand-green) !important;
+        }
+
         :root[data-theme="dark"] .btn-outline-danger {
             color: var(--delete-ink) !important;
             border-color: var(--delete-ink) !important;
+            background: rgba(226, 104, 92, 0.1) !important;
         }
 
         :root[data-theme="dark"] .btn-outline-danger:hover {
@@ -927,6 +1050,7 @@
 </head>
 
 <body>
+    <a href="#main-content" class="skip-link">Aller au contenu principal</a>
     <div id="root"></div>
 
     <script src="js/react.production.min.js"></script>
@@ -935,7 +1059,6 @@
     <script src="js/babel.min.js"></script>
     <script src="js/config.js"></script>
     <script type="text/babel" src="js/common.js"></script>
-    <script type="text/babel" src="js/auth-card.js"></script>
     <script type="text/babel" src="js/profile-card.js"></script>
     <script src="js/board-sync.js"></script>
     <script type="text/babel" src="js/projects-board.js"></script>

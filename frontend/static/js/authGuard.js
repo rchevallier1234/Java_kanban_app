@@ -6,9 +6,9 @@ fetch(
 )
     .then(response => {
         if (!response.ok) {
-            window.location.replace('/login.html');
+            window.location.replace('/signup-atelier.html');
         }
     })
     .catch(() => {
-        window.location.replace('/login.html');
+        window.location.replace('/signup-atelier.html');
     });

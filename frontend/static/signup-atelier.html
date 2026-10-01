@@ -54,12 +54,37 @@
             box-sizing: border-box;
         }
 
+        :focus-visible {
+            outline: 3px solid var(--sapin);
+            outline-offset: 2px;
+        }
+
+        .skip-link {
+            position: absolute;
+            top: -50px;
+            left: 16px;
+            z-index: 1000;
+            padding: 10px 16px;
+            background: var(--sapin);
+            color: #ffffff;
+            font-weight: 600;
+            border-radius: 6px;
+            text-decoration: none;
+            transition: top 0.15s ease;
+        }
+
+        .skip-link:focus {
+            top: 16px;
+        }
+
         body {
             display: flex;
+            flex-direction: column;
             align-items: center;
             justify-content: center;
             min-height: 100vh;
             margin: 0;
+            padding: 24px;
             color: var(--ink);
             background: var(--paper);
             font-family: "Public Sans", sans-serif;
@@ -101,7 +126,7 @@
         .card {
             width: 100%;
             max-width: 440px;
-            margin: 32px;
+            margin: 0;
             padding: 48px 48px 40px;
             background: var(--surface);
             border: 1px solid var(--sable);
@@ -160,8 +185,20 @@
 
         input:focus {
             border-color: var(--sapin);
-            outline: none;
+            outline: 2px solid var(--sapin);
             box-shadow: 0 0 0 3px rgba(47, 111, 94, 0.15);
+        }
+
+        .page-footer {
+            margin-top: 24px;
+            font-size: 12px;
+            color: var(--gray);
+            text-align: center;
+        }
+
+        .page-footer a {
+            color: var(--sapin-text);
+            text-decoration: underline;
         }
 
         .field-error {
@@ -259,13 +296,16 @@
 </head>
 
 <body>
+    <a href="#main-content" class="skip-link">Aller au contenu principal</a>
+
     <button
         id="theme-toggle"
         type="button"
         class="theme-toggle"
+        aria-label="Basculer entre le mode clair et le mode sombre"
     ></button>
 
-    <div class="card">
+    <main id="main-content" class="card" role="main">
         <a class="logo" href="/index.html">
             Atelier
         </a>
@@ -287,10 +327,11 @@
                     name="name"
                     placeholder="Marie Dupont"
                     autocomplete="name"
+                    aria-describedby="name-error"
                     required
                 >
 
-                <p class="field-error">
+                <p id="name-error" class="field-error" role="alert">
                     Merci d'indiquer votre nom.
                 </p>
             </div>
@@ -306,10 +347,11 @@
                     name="email"
                     placeholder="marie@entreprise.com"
                     autocomplete="email"
+                    aria-describedby="email-error"
                     required
                 >
 
-                <p class="field-error">
+                <p id="email-error" class="field-error" role="alert">
                     Adresse e-mail invalide.
                 </p>
             </div>
@@ -326,10 +368,11 @@
                     placeholder="••••••••••••"
                     autocomplete="new-password"
                     minlength="12"
+                    aria-describedby="password-error"
                     required
                 >
 
-                <p class="field-error">
+                <p id="password-error" class="field-error" role="alert">
                     12 caractères minimum.
                 </p>
             </div>
@@ -339,10 +382,11 @@
                     type="checkbox"
                     id="consent"
                     name="consent"
+                    aria-describedby="consent-label"
                     required
                 >
 
-                <label for="consent">
+                <label id="consent-label" for="consent">
                     J'accepte les
                     <a href="/terms.html">
                         conditions d'utilisation
@@ -359,7 +403,7 @@
                 Créer mon compte
             </button>
 
-            <div id="banner" class="banner"></div>
+            <div id="banner" class="banner" role="alert" aria-live="assertive"></div>
         </form>
 
         <p class="footer-link">
@@ -368,7 +412,13 @@
                 Se connecter
             </a>
         </p>
-    </div>
+    </main>
+
+    <footer class="page-footer" role="contentinfo">
+        <p>
+            <a href="/accessibilite.html">Accessibilité : partiellement conforme (RGAA 4.1)</a>
+        </p>
+    </footer>
 
     <script src="/js/config.js"></script>
 
@@ -477,6 +527,10 @@
                 'invalid',
                 !isValid,
             );
+            const input = fieldElement.querySelector('input');
+            if (input) {
+                input.setAttribute('aria-invalid', String(!isValid));
+            }
         }
 
         function validate() {
