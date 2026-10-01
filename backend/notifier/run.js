@@ -2,6 +2,7 @@ const { createRedisClient } = require('../redis/client');
 const { CONSUMER_GROUPS } = require('../events/channels');
 const { handleNotifierEvent } = require('./handler');
 const { createNotifierSubscriber } = require('./subscriber');
+const { pushNotification } = require('../notifications/inbox');
 
 async function startNotifier({
     createRedis = createRedisClient,
@@ -11,9 +12,13 @@ async function startNotifier({
     consumerGroup = process.env.NOTIFIER_CONSUMER_GROUP || CONSUMER_GROUPS.NOTIFIER,
 } = {}) {
     const redis = createRedis({ logger });
+    const inboxRedis = createRedis({ logger });
+    await inboxRedis.connect();
+
+    const inbox = (userId, notification) => pushNotification(inboxRedis, userId, notification);
     const subscriber = createSubscriber({
         redis,
-        handleEvent,
+        handleEvent: (event, context) => handleEvent(event, { ...context, inbox }),
         logger,
         consumerGroup,
     });

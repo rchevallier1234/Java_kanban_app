@@ -268,6 +268,8 @@ function App() {
                 </a>
             </footer>
 
+            {userId && <NotificationToasts />}
+
             {showProfileModal && (
                 <ProfileModal
                     currentEmail={userEmail}
