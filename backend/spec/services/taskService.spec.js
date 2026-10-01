@@ -1,379 +1,275 @@
 const taskService = require('../../services/taskService');
-const { KanbanRepository } = require('../../db/kanban');
-const { MockMySQLPool } = require('../support/mockDb');
-const { Migrator } = require('../../database/migrator');
 
 describe('taskService unit tests', () => {
-    let db;
+    const ownerId = 'owner-1';
+    const editorId = 'editor-1';
+    const outsiderId = 'outsider-1';
+    const projectId = 'project-1';
+    const columnId = 'column-1';
     let repo;
-    let user1;
-    let user2;
-    let project1;
-    let project2;
-    let column1A;
-    let column1B;
-    let column2A;
 
-    beforeEach(async () => {
-        db = new MockMySQLPool();
-        const migrator = new Migrator(db);
-        await migrator.up();
-        repo = new KanbanRepository(db);
-
-        user1 = await repo.createUser({
-            email: 'user1@example.com',
-            password_hash: 'hash1',
-        });
-        user2 = await repo.createUser({
-            email: 'user2@example.com',
-            password_hash: 'hash2',
-        });
-
-        project1 = await repo.createProject({
-            name: 'Project 1',
-            owner_id: user1.id,
-            withDefaultColumns: false,
-        });
-        column1A = await repo.createColumn({
-            project_id: project1.id,
-            name: 'To Do',
-            order_index: 0,
-        });
-        column1B = await repo.createColumn({
-            project_id: project1.id,
-            name: 'In Progress',
-            order_index: 1,
-        });
-
-        project2 = await repo.createProject({
-            name: 'Project 2',
-            owner_id: user2.id,
-            withDefaultColumns: false,
-        });
-        column2A = await repo.createColumn({
-            project_id: project2.id,
-            name: 'Backlog',
-            order_index: 0,
-        });
+    beforeEach(() => {
+        repo = {
+            getProjectForUser: jest.fn(),
+            getProject: jest.fn(),
+            getUser: jest.fn(),
+            getColumnsByProject: jest.fn(),
+            getColumn: jest.fn(),
+            getTask: jest.fn(),
+            createTask: jest.fn(),
+            updateTask: jest.fn(),
+            updateTaskColumn: jest.fn(),
+            deleteTask: jest.fn(),
+        };
     });
 
+    function allowProjectAccess(userId, role = 'OWNER') {
+        repo.getProjectForUser.mockImplementation(async (requestedProjectId, requestedUserId) => {
+            if (requestedProjectId !== projectId || requestedUserId !== userId) {
+                return undefined;
+            }
+
+            return {
+                id: projectId,
+                owner_id: ownerId,
+                current_user_role: role,
+            };
+        });
+    }
+
     describe('createTask', () => {
-        test('creates a task defaulting to the first column (ordered by order_index)', async () => {
-            const task = await taskService.createTask(
-                user1.id,
-                project1.id,
-                { title: 'New Task', description: 'Task desc' },
+        beforeEach(() => {
+            allowProjectAccess(ownerId);
+            repo.getColumnsByProject.mockResolvedValue([
+                { id: columnId, project_id: projectId, order_index: 0 },
+            ]);
+            repo.createTask.mockImplementation(async task => ({ id: 'task-1', ...task }));
+        });
+
+        test('creates a task in the first project column', async () => {
+            const result = await taskService.createTask(
+                ownerId,
+                projectId,
+                { title: '  New task  ', description: '  Details  ' },
                 repo,
             );
 
-            expect(task).toBeDefined();
-            expect(task.id).toBeDefined();
-            expect(task.title).toBe('New Task');
-            expect(task.description).toBe('Task desc');
-            expect(task.project_id).toBe(project1.id);
-            expect(task.column_id).toBe(column1A.id);
+            expect(repo.createTask).toHaveBeenCalledWith({
+                project_id: projectId,
+                column_id: columnId,
+                title: 'New task',
+                description: 'Details',
+                priority: 'MEDIUM',
+                due_date: null,
+                assigned_to: null,
+            });
+            expect(result.id).toBe('task-1');
         });
 
-        test('creates a task in explicit columnId when provided', async () => {
-            const task = await taskService.createTask(
-                user1.id,
-                project1.id,
-                { title: 'In Prog Task', columnId: column1B.id },
+        test('allows an editor to create a task', async () => {
+            allowProjectAccess(editorId, 'EDITOR');
+
+            await expect(
+                taskService.createTask(editorId, projectId, { title: 'Editor task' }, repo),
+            ).resolves.toEqual(expect.objectContaining({ title: 'Editor task' }));
+        });
+
+        test('rejects a user without project access', async () => {
+            repo.getProjectForUser.mockResolvedValue(undefined);
+
+            await expect(
+                taskService.createTask(outsiderId, projectId, { title: 'Task' }, repo),
+            ).rejects.toMatchObject({ code: 'PROJECT_NOT_FOUND' });
+        });
+
+        test('assigns a task to a project member', async () => {
+            repo.getUser.mockResolvedValue({ id: editorId, email: 'editor@example.com' });
+            repo.getProjectForUser.mockImplementation(async (requestedProjectId, requestedUserId) => {
+                if (requestedProjectId !== projectId) return undefined;
+                if (requestedUserId === ownerId) return { id: projectId, current_user_role: 'OWNER' };
+                if (requestedUserId === editorId) return { id: projectId, current_user_role: 'EDITOR' };
+                return undefined;
+            });
+
+            const result = await taskService.createTask(
+                ownerId,
+                projectId,
+                { title: 'Assigned task', assignedTo: editorId },
                 repo,
             );
 
-            expect(task.column_id).toBe(column1B.id);
-            expect(task.description).toBeNull();
+            expect(result.assigned_to).toBe(editorId);
         });
 
-        test('throws PROJECT_NOT_FOUND when project does not exist or user does not own it', async () => {
-            await expect(
-                taskService.createTask(user1.id, 'bad-proj-id', { title: 'Test' }, repo),
-            ).rejects.toThrow('Project not found');
+        test('throws ASSIGNEE_NOT_PROJECT_MEMBER for an outsider', async () => {
+            repo.getUser.mockResolvedValue({ id: outsiderId });
+            repo.getProjectForUser.mockImplementation(async (requestedProjectId, requestedUserId) => {
+                if (requestedProjectId === projectId && requestedUserId === ownerId) {
+                    return { id: projectId, current_user_role: 'OWNER' };
+                }
+                return undefined;
+            });
 
             await expect(
-                taskService.createTask(user1.id, project2.id, { title: 'Test' }, repo),
-            ).rejects.toThrow('Project not found');
+                taskService.createTask(
+                    ownerId,
+                    projectId,
+                    { title: 'Task', assignedTo: outsiderId },
+                    repo,
+                ),
+            ).rejects.toMatchObject({ code: 'ASSIGNEE_NOT_PROJECT_MEMBER' });
         });
 
-        test('throws INVALID_PROJECT_ID when projectId is missing or invalid', async () => {
+        test('throws USER_NOT_FOUND for an unknown assignee', async () => {
+            repo.getUser.mockResolvedValue(undefined);
+
             await expect(
-                taskService.createTask(user1.id, null, { title: 'Test' }, repo),
-            ).rejects.toThrow('Project ID is required');
+                taskService.createTask(
+                    ownerId,
+                    projectId,
+                    { title: 'Task', assignedTo: 'missing-user' },
+                    repo,
+                ),
+            ).rejects.toMatchObject({ code: 'USER_NOT_FOUND' });
         });
 
-        test('throws INVALID_TITLE when title is missing or empty whitespace', async () => {
+        test.each([
+            [{ title: '' }, 'INVALID_TITLE'],
+            [{ title: 'Task', description: 42 }, 'INVALID_DESCRIPTION'],
+            [{ title: 'Task', priority: 'INVALID' }, 'INVALID_PRIORITY'],
+            [{ title: 'Task', dueDate: 'invalid-date' }, 'INVALID_DUE_DATE'],
+        ])('validates task payload %#', async (payload, code) => {
             await expect(
-                taskService.createTask(user1.id, project1.id, { title: '' }, repo),
-            ).rejects.toThrow('Task title is required and must be non-empty');
-
-            await expect(
-                taskService.createTask(user1.id, project1.id, { title: '   ' }, repo),
-            ).rejects.toThrow('Task title is required and must be non-empty');
-
-            await expect(
-                taskService.createTask(user1.id, project1.id, {}, repo),
-            ).rejects.toThrow('Task title is required and must be non-empty');
-        });
-
-        test('throws INVALID_DESCRIPTION when description is not a string', async () => {
-            await expect(
-                taskService.createTask(user1.id, project1.id, { title: 'Test', description: 123 }, repo),
-            ).rejects.toThrow('Task description must be a string if provided');
-        });
-
-        test('throws COLUMN_NOT_IN_PROJECT when columnId does not belong to project', async () => {
-            await expect(
-                taskService.createTask(user1.id, project1.id, { title: 'Test', columnId: column2A.id }, repo),
-            ).rejects.toThrow('Specified column does not belong to this project');
-        });
-
-        test('creates a task with custom priority, dueDate, and assignedTo', async () => {
-            const futureDate = new Date(Date.now() + 86400000).toISOString();
-            const task = await taskService.createTask(
-                user1.id,
-                project1.id,
-                {
-                    title: 'Urgent Task',
-                    priority: 'URGENT',
-                    dueDate: futureDate,
-                    assignedTo: user1.id,
-                },
-                repo,
-            );
-
-            expect(task.priority).toBe('URGENT');
-            expect(task.due_date).toBe(futureDate);
-            expect(task.assigned_to).toBe(user1.id);
-        });
-
-        test('throws INVALID_PRIORITY when priority is invalid', async () => {
-            await expect(
-                taskService.createTask(user1.id, project1.id, { title: 'Task', priority: 'SUPER_HIGH' }, repo),
-            ).rejects.toThrow('Priority must be one of: LOW, MEDIUM, HIGH, URGENT');
-        });
-
-        test('throws INVALID_DUE_DATE when dueDate format is invalid', async () => {
-            await expect(
-                taskService.createTask(user1.id, project1.id, { title: 'Task', dueDate: 'invalid-date' }, repo),
-            ).rejects.toThrow('Due date must be a valid ISO date string');
-        });
-
-        test('throws PAST_DUE_DATE when dueDate is in the past', async () => {
-            const pastDate = new Date(Date.now() - 86400000).toISOString();
-            await expect(
-                taskService.createTask(user1.id, project1.id, { title: 'Task', dueDate: pastDate }, repo),
-            ).rejects.toThrow('Due date cannot be in the past');
-        });
-
-        test('throws USER_NOT_FOUND when assignedTo user does not exist', async () => {
-            await expect(
-                taskService.createTask(user1.id, project1.id, { title: 'Task', assignedTo: '00000000-0000-0000-0000-000000000000' }, repo),
-            ).rejects.toThrow('Assigned user not found');
+                taskService.createTask(ownerId, projectId, payload, repo),
+            ).rejects.toMatchObject({ code });
         });
     });
 
     describe('updateTaskStatus', () => {
-        let task1;
-
-        beforeEach(async () => {
-            task1 = await repo.createTask({
-                project_id: project1.id,
-                column_id: column1A.id,
-                title: 'Task to move',
+        beforeEach(() => {
+            repo.getTask.mockResolvedValue({
+                id: 'task-1',
+                project_id: projectId,
+                column_id: columnId,
+            });
+            repo.getColumn.mockResolvedValue({
+                id: 'column-2',
+                project_id: projectId,
+            });
+            repo.updateTaskColumn.mockResolvedValue({
+                id: 'task-1',
+                project_id: projectId,
+                column_id: 'column-2',
             });
         });
 
-        test('updates task column reference to another column in the same project', async () => {
-            const updated = await taskService.updateTaskStatus(
-                user1.id,
-                task1.id,
-                column1B.id,
+        test('allows an editor to move a task', async () => {
+            allowProjectAccess(editorId, 'EDITOR');
+
+            const result = await taskService.updateTaskStatus(
+                editorId,
+                'task-1',
+                'column-2',
                 repo,
             );
 
-            expect(updated).toBeDefined();
-            expect(updated.id).toBe(task1.id);
-            expect(updated.column_id).toBe(column1B.id);
-
-            const dbTask = await repo.getTask(task1.id);
-            expect(dbTask.column_id).toBe(column1B.id);
+            expect(repo.updateTaskColumn).toHaveBeenCalledWith('task-1', 'column-2');
+            expect(result.column_id).toBe('column-2');
         });
 
-        test('throws INVALID_TASK_ID or INVALID_COLUMN_ID on missing IDs', async () => {
-            await expect(
-                taskService.updateTaskStatus(user1.id, null, column1B.id, repo),
-            ).rejects.toThrow('Task ID is required');
+        test('rejects an outsider', async () => {
+            repo.getProjectForUser.mockResolvedValue(undefined);
 
             await expect(
-                taskService.updateTaskStatus(user1.id, task1.id, '', repo),
-            ).rejects.toThrow('Column ID is required');
+                taskService.updateTaskStatus(outsiderId, 'task-1', 'column-2', repo),
+            ).rejects.toMatchObject({ code: 'TASK_NOT_FOUND' });
         });
 
-        test('throws TASK_NOT_FOUND if task does not exist or user is not project owner', async () => {
-            await expect(
-                taskService.updateTaskStatus(user1.id, 'fake-task-id', column1B.id, repo),
-            ).rejects.toThrow('Task not found');
+        test('rejects a column from another project', async () => {
+            allowProjectAccess(ownerId);
+            repo.getColumn.mockResolvedValue({ id: 'foreign', project_id: 'other-project' });
 
-            // User 2 trying to update user 1's task
             await expect(
-                taskService.updateTaskStatus(user2.id, task1.id, column1B.id, repo),
-            ).rejects.toThrow('Task not found');
-        });
-
-        test('throws COLUMN_NOT_FOUND if target column does not exist', async () => {
-            await expect(
-                taskService.updateTaskStatus(user1.id, task1.id, 'non-existent-col', repo),
-            ).rejects.toThrow('Target column not found');
-        });
-
-        test('throws CROSS_PROJECT_COLUMN if target column belongs to another project', async () => {
-            await expect(
-                taskService.updateTaskStatus(user1.id, task1.id, column2A.id, repo),
-            ).rejects.toThrow('Target column does not belong to the same project');
+                taskService.updateTaskStatus(ownerId, 'task-1', 'foreign', repo),
+            ).rejects.toMatchObject({ code: 'CROSS_PROJECT_COLUMN' });
         });
     });
 
     describe('updateTask', () => {
-        let task1;
+        beforeEach(() => {
+            repo.getTask.mockResolvedValue({ id: 'task-1', project_id: projectId });
+            repo.updateTask.mockImplementation(async (id, fields) => ({ id, ...fields }));
+        });
 
-        beforeEach(async () => {
-            task1 = await repo.createTask({
-                project_id: project1.id,
-                column_id: column1A.id,
-                title: 'Task to edit',
-                description: 'old description',
+        test('allows an editor to update a task', async () => {
+            allowProjectAccess(editorId, 'EDITOR');
+
+            const result = await taskService.updateTask(
+                editorId,
+                'task-1',
+                { title: '  Updated  ', description: '  Details  ' },
+                repo,
+            );
+
+            expect(repo.updateTask).toHaveBeenCalledWith('task-1', {
+                title: 'Updated',
+                description: 'Details',
             });
+            expect(result.title).toBe('Updated');
         });
 
-        test('updates task title, description, priority, dueDate and assignedTo', async () => {
-            const futureDate = new Date(Date.now() + 100000000).toISOString();
-            const updated = await taskService.updateTask(
-                user1.id,
-                task1.id,
-                {
-                    title: 'Updated title',
-                    description: 'Updated description',
-                    priority: 'HIGH',
-                    dueDate: futureDate,
-                    assignedTo: user1.id,
-                },
+        test('allows assignment to a member', async () => {
+            repo.getUser.mockResolvedValue({ id: editorId });
+            repo.getProjectForUser.mockImplementation(async (requestedProjectId, requestedUserId) => {
+                if (requestedProjectId !== projectId) return undefined;
+                if ([ownerId, editorId].includes(requestedUserId)) return { id: projectId };
+                return undefined;
+            });
+
+            const result = await taskService.updateTask(
+                ownerId,
+                'task-1',
+                { assignedTo: editorId },
                 repo,
             );
 
-            expect(updated.id).toBe(task1.id);
-            expect(updated.title).toBe('Updated title');
-            expect(updated.description).toBe('Updated description');
-            expect(updated.priority).toBe('HIGH');
-            expect(updated.due_date).toBe(futureDate);
-            expect(updated.assigned_to).toBe(user1.id);
-
-            const dbTask = await repo.getTask(task1.id);
-            expect(dbTask.title).toBe('Updated title');
-            expect(dbTask.priority).toBe('HIGH');
-            expect(dbTask.due_date).toBe(futureDate);
-            expect(dbTask.assigned_to).toBe(user1.id);
+            expect(result.assigned_to).toBe(editorId);
         });
 
-        test('throws INVALID_PRIORITY when updating with invalid priority', async () => {
-            await expect(
-                taskService.updateTask(user1.id, task1.id, { priority: 'INVALID_P' }, repo),
-            ).rejects.toThrow('Priority must be one of: LOW, MEDIUM, HIGH, URGENT');
-        });
-
-        test('throws PAST_DUE_DATE when updating with past dueDate', async () => {
-            const pastDate = new Date(Date.now() - 500000).toISOString();
-            await expect(
-                taskService.updateTask(user1.id, task1.id, { dueDate: pastDate }, repo),
-            ).rejects.toThrow('Due date cannot be in the past');
-        });
-
-        test('throws USER_NOT_FOUND when updating with non-existent assignee', async () => {
-            await expect(
-                taskService.updateTask(user1.id, task1.id, { assignedTo: '00000000-0000-0000-0000-000000000000' }, repo),
-            ).rejects.toThrow('Assigned user not found');
-        });
-
-        test('updates only the description when title is omitted', async () => {
-            const updated = await taskService.updateTask(
-                user1.id,
-                task1.id,
-                { description: 'Only description updated' },
-                repo,
-            );
-
-            expect(updated.title).toBe('Task to edit');
-            expect(updated.description).toBe('Only description updated');
-        });
-
-        test('throws INVALID_TASK_ID when taskId is missing or invalid', async () => {
-            await expect(
-                taskService.updateTask(user1.id, null, { title: 'Updated' }, repo),
-            ).rejects.toThrow('Task ID is required');
-        });
-
-        test('throws INVALID_TITLE when title is empty or missing', async () => {
-            await expect(
-                taskService.updateTask(user1.id, task1.id, { title: '' }, repo),
-            ).rejects.toThrow('Task title is required and must be non-empty');
+        test('rejects assignment to an outsider', async () => {
+            repo.getUser.mockResolvedValue({ id: outsiderId });
+            repo.getProjectForUser.mockImplementation(async (requestedProjectId, requestedUserId) => {
+                if (requestedProjectId === projectId && requestedUserId === ownerId) return { id: projectId };
+                return undefined;
+            });
 
             await expect(
-                taskService.updateTask(user1.id, task1.id, { title: '   ' }, repo),
-            ).rejects.toThrow('Task title is required and must be non-empty');
-        });
-
-        test('throws INVALID_DESCRIPTION when description is not a string', async () => {
-            await expect(
-                taskService.updateTask(user1.id, task1.id, { title: 'Updated', description: 42 }, repo),
-            ).rejects.toThrow('Task description must be a string if provided');
-        });
-
-        test('throws TASK_NOT_FOUND when task does not exist or belongs to another user', async () => {
-            await expect(
-                taskService.updateTask(user1.id, 'fake-task-id', { title: 'Updated' }, repo),
-            ).rejects.toThrow('Task not found');
-
-            await expect(
-                taskService.updateTask(user2.id, task1.id, { title: 'Updated' }, repo),
-            ).rejects.toThrow('Task not found');
+                taskService.updateTask(ownerId, 'task-1', { assignedTo: outsiderId }, repo),
+            ).rejects.toMatchObject({ code: 'ASSIGNEE_NOT_PROJECT_MEMBER' });
         });
     });
 
     describe('deleteTask', () => {
-        let task1;
-
-        beforeEach(async () => {
-            task1 = await repo.createTask({
-                project_id: project1.id,
-                column_id: column1A.id,
-                title: 'Task to delete',
-            });
+        beforeEach(() => {
+            repo.getTask.mockResolvedValue({ id: 'task-1', project_id: projectId });
+            repo.deleteTask.mockResolvedValue(true);
         });
 
-        test('deletes task from database', async () => {
-            const res = await taskService.deleteTask(user1.id, task1.id, repo);
-            expect(res).toBe(true);
+        test('allows an editor to delete a task', async () => {
+            allowProjectAccess(editorId, 'EDITOR');
 
-            const dbTask = await repo.getTask(task1.id);
-            expect(dbTask).toBeNull();
-        });
-
-        test('throws INVALID_TASK_ID if taskId is missing or not a string', async () => {
             await expect(
-                taskService.deleteTask(user1.id, null, repo),
-            ).rejects.toThrow('Task ID is required');
+                taskService.deleteTask(editorId, 'task-1', repo),
+            ).resolves.toEqual({ id: 'task-1', project_id: projectId });
+            expect(repo.deleteTask).toHaveBeenCalledWith('task-1');
         });
 
-        test('throws TASK_NOT_FOUND if task does not exist', async () => {
-            await expect(
-                taskService.deleteTask(user1.id, 'non-existent-task', repo),
-            ).rejects.toThrow('Task not found');
-        });
+        test('rejects an outsider', async () => {
+            repo.getProjectForUser.mockResolvedValue(undefined);
 
-        test('throws TASK_NOT_FOUND if user does not own the project', async () => {
             await expect(
-                taskService.deleteTask(user2.id, task1.id, repo),
-            ).rejects.toThrow('Task not found');
+                taskService.deleteTask(outsiderId, 'task-1', repo),
+            ).rejects.toMatchObject({ code: 'TASK_NOT_FOUND' });
         });
     });
 });

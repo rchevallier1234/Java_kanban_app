@@ -8,6 +8,7 @@ class MockRedisSubscriber {
         this.quitCalls = 0;
         this.disconnectCalls = 0;
         this.useDisconnect = false;
+        this.published = [];
     }
 
     async connect() {
@@ -19,6 +20,11 @@ class MockRedisSubscriber {
         const list = Array.isArray(channels) ? channels : [channels];
         this.subscribedChannels.push(...list);
         this.listeners.push(listener);
+    }
+
+    async publish(channel, message) {
+        this.published.push({ channel, message });
+        return this.listeners.length;
     }
 
     async unsubscribe() {

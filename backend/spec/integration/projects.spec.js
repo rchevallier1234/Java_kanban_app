@@ -115,10 +115,16 @@ describe('Projects API Integration Tests (/api/projects)', () => {
     });
 
     describe('GET /api/projects', () => {
-        test('returns 200 OK with only projects belonging to authenticated user', async () => {
+        test('returns owned and shared projects for authenticated user', async () => {
             await repo.createProject({ name: 'User 1 Board A', owner_id: user1.id });
             await repo.createProject({ name: 'User 1 Board B', owner_id: user1.id });
+            const sharedProject = await repo.createProject({ name: 'Shared Board', owner_id: user2.id });
             await repo.createProject({ name: 'User 2 Board Secret', owner_id: user2.id });
+            await repo.addProjectMember({
+                projectId: sharedProject.id,
+                userId: user1.id,
+                role: 'EDITOR',
+            });
 
             const res = await request(app)
                 .get('/api/projects')
@@ -126,9 +132,13 @@ describe('Projects API Integration Tests (/api/projects)', () => {
 
             expect(res.status).toBe(200);
             expect(Array.isArray(res.body)).toBe(true);
-            expect(res.body).toHaveLength(2);
-            expect(res.body.map(p => p.name)).toEqual(['User 1 Board A', 'User 1 Board B']);
-            expect(res.body.every(p => p.owner_id === user1.id)).toBe(true);
+            expect(res.body).toHaveLength(3);
+            expect(res.body.map(p => p.name)).toEqual([
+                'User 1 Board A',
+                'User 1 Board B',
+                'Shared Board',
+            ]);
+            expect(res.body.find(p => p.id === sharedProject.id).current_user_role).toBe('EDITOR');
         });
 
         test('returns 200 OK with empty array if user has no projects', async () => {
@@ -282,6 +292,31 @@ describe('Projects API Integration Tests (/api/projects)', () => {
             expect(res.body).toEqual({
                 error: 'Project not found',
             });
+        });
+
+        test('returns project details to an accepted editor', async () => {
+            const project = await repo.createProject({
+                name: 'Shared project',
+                owner_id: user1.id,
+                withDefaultColumns: true,
+            });
+            await repo.addProjectMember({
+                projectId: project.id,
+                userId: user2.id,
+                role: 'EDITOR',
+            });
+
+            const res = await request(app)
+                .get(`/api/projects/${project.id}`)
+                .set('x-user-id', user2.id);
+
+            expect(res.status).toBe(200);
+            expect(res.body.id).toBe(project.id);
+            expect(res.body.current_user_role).toBe('EDITOR');
+            expect(res.body.members).toEqual(expect.arrayContaining([
+                expect.objectContaining({ id: user1.id, role: 'OWNER' }),
+                expect.objectContaining({ id: user2.id, role: 'EDITOR' }),
+            ]));
         });
     });
 });

@@ -47,24 +47,65 @@ function validateDueDate(dueDate) {
     return parsed.toISOString();
 }
 
-async function validateAssignee(assignedTo, repo) {
-    if (assignedTo === undefined || assignedTo === null || assignedTo === '') {
+async function validateAssignee(
+    assignedTo,
+    projectId,
+    repo,
+) {
+    if (
+        assignedTo === undefined ||
+        assignedTo === null ||
+        assignedTo === ''
+    ) {
         return null;
     }
-    if (typeof assignedTo !== 'string' || assignedTo.trim() === '') {
-        const error = new Error('Assigned to must be a valid user ID string');
+
+    if (
+        typeof assignedTo !== 'string' ||
+        assignedTo.trim() === ''
+    ) {
+        const error = new Error(
+            'Assigned user ID must be a valid string',
+        );
+
         error.code = 'INVALID_ASSIGNEE';
         throw error;
     }
 
-    const user = await repo.getUser(assignedTo);
+    const normalizedUserId =
+        assignedTo.trim();
+
+    const user = await repo.getUser(
+        normalizedUserId,
+    );
+
     if (!user) {
-        const error = new Error('Assigned user not found');
+        const error = new Error(
+            'Assigned user not found',
+        );
+
         error.code = 'USER_NOT_FOUND';
         throw error;
     }
 
-    return assignedTo;
+    const accessibleProject =
+        await repo.getProjectForUser(
+            projectId,
+            normalizedUserId,
+        );
+
+    if (!accessibleProject) {
+        const error = new Error(
+            'Assigned user is not a member of this project',
+        );
+
+        error.code =
+            'ASSIGNEE_NOT_PROJECT_MEMBER';
+
+        throw error;
+    }
+
+    return normalizedUserId;
 }
 
 async function createTask(
@@ -79,8 +120,9 @@ async function createTask(
         throw error;
     }
 
-    const project = await repo.getProject(projectId);
-    if (!project || project.owner_id !== userId) {
+    const project = await repo.getProjectForUser(projectId,userId,);
+
+    if (!project) {
         const error = new Error('Project not found');
         error.code = 'PROJECT_NOT_FOUND';
         throw error;
@@ -102,7 +144,7 @@ async function createTask(
     const rawDueDate = dueDate !== null && dueDate !== undefined ? dueDate : due_date;
     const finalDueDate = validateDueDate(rawDueDate);
     const rawAssignedTo = assignedTo !== null && assignedTo !== undefined ? assignedTo : assigned_to;
-    const finalAssignedTo = await validateAssignee(rawAssignedTo, repo);
+    const finalAssignedTo = await validateAssignee( rawAssignedTo, projectId, repo);
 
     const columns = await repo.getColumnsByProject(projectId);
     if (!columns || columns.length === 0) {
@@ -167,8 +209,9 @@ async function updateTaskStatus(userId, taskId, columnId, repo = getKanbanRepo()
         throw error;
     }
 
-    const project = await repo.getProject(task.project_id);
-    if (!project || project.owner_id !== userId) {
+    const project =await repo.getProjectForUser(task.project_id,userId);
+
+    if (!project) {
         const error = new Error('Task not found');
         error.code = 'TASK_NOT_FOUND';
         throw error;
@@ -222,8 +265,9 @@ async function updateTask(
         throw error;
     }
 
-    const project = await repo.getProject(task.project_id);
-    if (!project || project.owner_id !== userId) {
+    const project = await repo.getProjectForUser(task.project_id,userId,);
+
+    if (!project) {
         const error = new Error('Task not found');
         error.code = 'TASK_NOT_FOUND';
         throw error;
@@ -250,7 +294,7 @@ async function updateTask(
 
     const rawAssignedTo = assignedTo !== undefined ? assignedTo : assigned_to;
     if (rawAssignedTo !== undefined) {
-        fieldsToUpdate.assigned_to = await validateAssignee(rawAssignedTo, repo);
+        fieldsToUpdate.assigned_to = await validateAssignee(rawAssignedTo,task.project_id,repo,);
     }
 
     const updatedTask = await repo.updateTask(taskId, fieldsToUpdate);
@@ -271,15 +315,16 @@ async function deleteTask(userId, taskId, repo = getKanbanRepo()) {
         throw error;
     }
 
-    const project = await repo.getProject(task.project_id);
-    if (!project || project.owner_id !== userId) {
+    const project = await repo.getProjectForUser(task.project_id,userId,);
+
+    if (!project) {
         const error = new Error('Task not found');
         error.code = 'TASK_NOT_FOUND';
         throw error;
     }
 
     await repo.deleteTask(taskId);
-    return true;
+    return task;
 }
 
 module.exports = {

@@ -12,8 +12,9 @@ async function createColumn(userId, projectId, { name, order_index }, repo = get
         throw error;
     }
 
-    const project = await repo.getProject(projectId);
-    if (!project || project.owner_id !== userId) {
+    const project = await repo.getProjectForUser(projectId,userId,);
+
+    if (!project) {
         const error = new Error('Project not found');
         error.code = 'PROJECT_NOT_FOUND';
         throw error;
@@ -64,8 +65,9 @@ async function updateColumn(userId, columnId, { name }, repo = getKanbanRepo()) 
         throw error;
     }
 
-    const project = await repo.getProject(column.project_id);
-    if (!project || project.owner_id !== userId) {
+    const project = await repo.getProjectForUser(column.project_id,userId,);
+
+    if (!project) {
         const error = new Error('Column not found');
         error.code = 'COLUMN_NOT_FOUND';
         throw error;
@@ -91,8 +93,9 @@ async function reorderColumns(userId, projectId, columns, repo = getKanbanRepo()
         throw error;
     }
 
-    const project = await repo.getProject(projectId);
-    if (!project || project.owner_id !== userId) {
+    const project = await repo.getProjectForUser(projectId,userId,);
+
+    if (!project) {
         const error = new Error('Project not found');
         error.code = 'PROJECT_NOT_FOUND';
         throw error;
@@ -163,8 +166,9 @@ async function deleteColumn(userId, columnId, { moveToColumnId = null, cascade =
         throw error;
     }
 
-    const project = await repo.getProject(column.project_id);
-    if (!project || project.owner_id !== userId) {
+    const project = await repo.getProjectForUser(column.project_id,userId,);
+
+    if (!project) {
         const error = new Error('Column not found');
         error.code = 'COLUMN_NOT_FOUND';
         throw error;
@@ -216,7 +220,7 @@ async function deleteColumn(userId, columnId, { moveToColumnId = null, cascade =
     }
 
     await repo.deleteColumn(columnId);
-    return true;
+    return column;
 }
 
 module.exports = {

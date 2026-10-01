@@ -2,10 +2,17 @@ var API_BASE = window.APP_CONFIG.API_BASE_URL;
 
 function apiFetch(path, options) {
     var requestOptions = options || {};
+    var headers = Object.assign({}, requestOptions.headers);
+    var socketId = window.boardSync ? window.boardSync.socketId : null;
+
+    if (socketId) {
+        headers['X-Socket-ID'] = socketId;
+    }
 
     return fetch(
         `${API_BASE}${path}`,
         Object.assign({}, requestOptions, {
+            headers: headers,
             credentials: 'include',
         }),
     );

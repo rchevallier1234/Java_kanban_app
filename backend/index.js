@@ -9,6 +9,7 @@ const db = require('./db');
 const app = require('./app');
 const logger = require('./logger');
 const tracer = require('./tracer');
+const { closePublisher } = require('./events/publisher');
 
 const port = Number(process.env.PORT || 3000);
 
@@ -29,6 +30,8 @@ async function startServer() {
 }
 
 async function gracefulShutdown() {
+    await closePublisher();
+
     try {
         await db.teardown();
     } catch (error) {
