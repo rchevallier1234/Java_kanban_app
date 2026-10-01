@@ -7,8 +7,10 @@
   "scripts": {
     "dev": "nodemon -L --require ./tracer.js index.js",
     "dev:notifier": "nodemon -L notifier.js",
+    "dev:websocket": "nodemon -L websocket.js",
     "start": "node --require ./tracer.js index.js",
     "notifier": "node notifier.js",
+    "websocket": "node websocket.js",
     "lint": "eslint .",
     "test": "jest --detectOpenHandles",
     "seed:legacy-sqlite": "node db/migration/create-sqlite-db.js",
@@ -32,11 +34,13 @@
     "express": "^5.2.1",
     "jsonwebtoken": "^9.0.3",
     "mysql2": "^3.24.4",
-    "sqlite3": "^6.0.1",
+    "nodemailer": "^10.0.12",
     "redis": "^6.2.1",
+    "sqlite3": "^6.0.1",
     "swagger-ui-express": "^5.0.1",
     "uuid": "^13.0.2",
     "wait-port": "^1.1.0",
+    "ws": "^8.22.0",
     "yaml": "^2.9.0"
   },
   "devDependencies": {

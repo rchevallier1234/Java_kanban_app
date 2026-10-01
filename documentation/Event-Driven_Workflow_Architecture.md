@@ -138,17 +138,35 @@ If validation fails, nothing is published. Redis and WebSocket never see an ille
 - Acts as an **in-memory megaphone**: `PUBLISH` in, `SUBSCRIBE` out.
 - **Never communicates directly with browsers.**
 - Lets **several backend instances and several consumers** share events without talking to each other (horizontal scale). An HTTP request handled on instance 1 can still reach WebSocket clients attached to instance 2 **and** the Notifier process.
-- Domain-event channels start with **`domain.events.TaskAssigned`**. Further channels (`TaskMoved`, `TaskCreated`, …) are reserved for later.
+- One domain-event channel per type, named **`domain.events.<Type>`** (`backend/events/channels.js`):
+
+  | Channel | Published by | WebSocket Handler | Notifier |
+  |---|---|---|---|
+  | `domain.events.TaskCreated` | `POST /api/projects/:projectId/tasks` | yes | no |
+  | `domain.events.TaskUpdated` | `PATCH /api/tasks/:id` | yes | no |
+  | `domain.events.TaskMoved` | `PATCH /api/tasks/:id/status` | yes | no |
+  | `domain.events.TaskAssigned` | Task create with an assignee, task update with `assignedTo` / `assigned_to` | yes | **yes** |
+  | `domain.events.TaskDeleted` | `DELETE /api/tasks/:id` | yes | no |
+  | `domain.events.ColumnCreated` | `POST /api/projects/:projectId/columns` | yes | no |
+  | `domain.events.ColumnRenamed` | `PATCH /api/columns/:id` | yes | no |
+  | `domain.events.ColumnsReordered` | `PATCH /api/projects/:projectId/columns/reorder` | yes | no |
+  | `domain.events.ColumnDeleted` | `DELETE /api/columns/:id` | yes | no |
+  | `domain.events.MemberJoined` | `POST /api/invitations/accept` | yes | no |
+  | `domain.events.MemberRemoved` | `DELETE /api/projects/:projectId/members/:userId` | yes | no |
+
+  The WebSocket Handler subscribes to all of them; the Notifier only to `TaskAssigned`. Payloads and client handling are listed in [WebSocket.md](./WebSocket.md#event-types).
 
 Redis is transport, not a domain store and not a client gateway.
 
 ### 4. WebSocket Handler / Backend Library (Consumer 1)
 
-- Listens continuously on the relevant Redis channels.
-- Consumer group identity: **`websocket-handler`**.
+- Runs as **`node websocket.js`**: a dedicated process (Compose service `websocket-handler`), **not** inside the REST API.
+- Listens continuously on the relevant Redis channels (`SUBSCRIBE` mode).
+- Consumer group identity: **`websocket-handler`**. It must never share `notifier`.
 - Takes the **text message** published by Redis and translates it into a **standard WebSocket frame**.
 - Pushes the event **only** to users connected to that board's **room**.
 - **Filters out the command emitter** using the `X-Socket-ID` from the original request, so Browser A does not replay its own move.
+- Establishes a persistent Redis connection on startup, logs when that connection is ready, and retries if Redis restarts instead of exiting the process.
 
 Typical libraries: Socket.io, `ws`, FastAPI WebSockets. The choice of library does not change the contract: consume Redis, emit frames, exclude the originator.
 
@@ -186,4 +204,5 @@ See [Notifier.md](./Notifier.md) for channels, payload shape, how to run, and te
 | [CONTRIBUTING.md](./CONTRIBUTING.md) | Contribution guidelines |
 | [TESTING.md](./TESTING.md) | Testing policy |
 | [CI-CD-PIPELINE.md](./CI-CD-PIPELINE.md) | CI/CD pipeline |
+| [WebSocket.md](./WebSocket.md) | WebSocket Handler (Consumer 1): connection, control messages, frames, event types |
 | [Notifier.md](./Notifier.md) | Independent Redis subscriber (Consumer 2) |

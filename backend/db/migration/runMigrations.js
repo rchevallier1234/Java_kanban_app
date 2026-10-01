@@ -11,9 +11,21 @@ require('dotenv').config({
 });
 
 const db = require('..');
-const userProfileMigration = require(
-    './add_user_profile',
-);
+
+const migrations = [
+    {
+        name: 'user profile',
+        migration: require(
+            './add_user_profile',
+        ),
+    },
+    {
+        name: 'project collaboration',
+        migration: require(
+            './add_project_collaboration',
+        ),
+    },
+];
 
 async function runMigrations() {
     try {
@@ -21,16 +33,22 @@ async function runMigrations() {
 
         await db.init();
 
-        console.log(
-            'Running user profile migration',
-        );
-
         const pool = db.getPool();
 
-        await userProfileMigration.up(pool);
+        for (const item of migrations) {
+            console.log(
+                `Running ${item.name} migration`,
+            );
+
+            await item.migration.up(pool);
+
+            console.log(
+                `${item.name} migration completed successfully`,
+            );
+        }
 
         console.log(
-            'User profile migration completed successfully',
+            'Database migrations completed successfully',
         );
     } catch (error) {
         console.error(

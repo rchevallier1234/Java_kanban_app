@@ -5,6 +5,8 @@ export interface DomainEvent {
     taskId: string;
     correlationId: string;
     occurredAt?: string | null;
+    socketId?: string | null;
+    meta?: Record<string, unknown> | null;
 }
 
 export interface TaskAssignedEvent extends DomainEvent {

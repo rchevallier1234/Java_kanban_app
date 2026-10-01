@@ -379,4 +379,56 @@ describe('Columns API Integration Tests (/api/projects/:projectId/columns & /api
             expect(res.body.error).toMatch(/column not found/i);
         });
     });
+
+    describe('Editor collaboration permissions', () => {
+        beforeEach(async () => {
+            await repo.addProjectMember({
+                projectId: user1Project.id,
+                userId: user2.id,
+                role: 'EDITOR',
+            });
+        });
+
+        test('allows an editor to create and rename a column', async () => {
+            const createRes = await request(app)
+                .post(`/api/projects/${user1Project.id}/columns`)
+                .set('x-user-id', user2.id)
+                .send({ name: 'Editor column' });
+
+            expect(createRes.status).toBe(201);
+
+            const renameRes = await request(app)
+                .patch(`/api/columns/${createRes.body.id}`)
+                .set('x-user-id', user2.id)
+                .send({ name: 'Renamed by editor' });
+
+            expect(renameRes.status).toBe(200);
+            expect(renameRes.body.name).toBe('Renamed by editor');
+        });
+
+        test('allows an editor to reorder columns', async () => {
+            const reordered = [
+                { id: u1Columns[2].id, order_index: 0 },
+                { id: u1Columns[1].id, order_index: 1 },
+                { id: u1Columns[0].id, order_index: 2 },
+            ];
+
+            const res = await request(app)
+                .patch(`/api/projects/${user1Project.id}/columns/reorder`)
+                .set('x-user-id', user2.id)
+                .send({ columns: reordered });
+
+            expect(res.status).toBe(200);
+            expect(res.body[0].id).toBe(u1Columns[2].id);
+        });
+
+        test('allows an editor to delete an empty column', async () => {
+            const res = await request(app)
+                .delete(`/api/columns/${u1Columns[2].id}`)
+                .set('x-user-id', user2.id);
+
+            expect(res.status).toBe(204);
+            await expect(repo.getColumn(u1Columns[2].id)).resolves.toBeNull();
+        });
+    });
 });

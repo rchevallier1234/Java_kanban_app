@@ -2,6 +2,9 @@ const columnService = require(
     '../services/columnService',
 );
 const logger = require('../logger');
+const { publishDomainEvent } = require('../events/publisher');
+const { EVENT_TYPES } = require('../events/types');
+const { getEventContext } = require('../middleware/eventContext');
 
 async function create(req, res) {
     try {
@@ -27,6 +30,15 @@ async function create(req, res) {
             projectId,
             userId,
         });
+
+        publishDomainEvent(
+            EVENT_TYPES.COLUMN_CREATED,
+            {
+                projectId: column?.project_id ?? projectId,
+                payload: { column },
+            },
+            getEventContext(req),
+        );
 
         return res.status(201).json(column);
     } catch (error) {
@@ -101,6 +113,15 @@ async function rename(req, res) {
             userId,
         });
 
+        publishDomainEvent(
+            EVENT_TYPES.COLUMN_RENAMED,
+            {
+                projectId: column?.project_id,
+                payload: { column },
+            },
+            getEventContext(req),
+        );
+
         return res.status(200).json(column);
     } catch (error) {
         if (
@@ -164,6 +185,15 @@ async function reorder(req, res) {
             count: columns.length,
         });
 
+        publishDomainEvent(
+            EVENT_TYPES.COLUMNS_REORDERED,
+            {
+                projectId,
+                payload: { columns },
+            },
+            getEventContext(req),
+        );
+
         return res.status(200).json(columns);
     } catch (error) {
         if (
@@ -211,19 +241,29 @@ async function remove(req, res) {
             req.query?.cascade === 'true' ||
             req.body?.cascade === true;
 
-        await columnService.deleteColumn(
-            userId,
-            id,
-            {
-                moveToColumnId,
-                cascade,
-            },
-        );
+        const column =
+            await columnService.deleteColumn(
+                userId,
+                id,
+                {
+                    moveToColumnId,
+                    cascade,
+                },
+            );
 
         logger.info('column deleted', {
             columnId: id,
             userId,
         });
+
+        publishDomainEvent(
+            EVENT_TYPES.COLUMN_DELETED,
+            {
+                projectId: column?.project_id,
+                payload: { columnId: column?.id ?? id },
+            },
+            getEventContext(req),
+        );
 
         return res.status(204).send();
     } catch (error) {

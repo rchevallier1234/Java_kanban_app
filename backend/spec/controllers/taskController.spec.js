@@ -1,7 +1,11 @@
 const taskController = require('../../controllers/taskController');
 const taskService = require('../../services/taskService');
+const { publishDomainEvent } = require('../../events/publisher');
 
 jest.mock('../../services/taskService');
+jest.mock('../../events/publisher', () => ({
+    publishDomainEvent: jest.fn().mockResolvedValue(null),
+}));
 jest.mock('../../logger', () => ({
     info: jest.fn(),
     warn: jest.fn(),
@@ -105,6 +109,22 @@ describe('taskController unit tests', () => {
 
             expect(res.status).toHaveBeenCalledWith(404);
             expect(res.json).toHaveBeenCalledWith({ error: 'Project not found' });
+        });
+
+        test('returns 400 when assignee is not a project member', async () => {
+            req.params = { projectId: 'proj-1' };
+            req.body = { title: 'Assigned task', assignedTo: 'outsider-id' };
+
+            const err = new Error('Assigned user is not a project member');
+            err.code = 'ASSIGNEE_NOT_PROJECT_MEMBER';
+            taskService.createTask.mockRejectedValue(err);
+
+            await taskController.create(req, res);
+
+            expect(res.status).toHaveBeenCalledWith(400);
+            expect(res.json).toHaveBeenCalledWith({
+                error: 'Assigned user is not a project member',
+            });
         });
 
         test('returns 500 Internal Server Error on unexpected failure', async () => {
@@ -283,6 +303,22 @@ describe('taskController unit tests', () => {
             expect(res.json).toHaveBeenCalledWith({ error: 'Task not found' });
         });
 
+        test('returns 400 when updated assignee is not a project member', async () => {
+            req.params = { id: 'task-1' };
+            req.body = { assignedTo: 'outsider-id' };
+
+            const err = new Error('Assigned user is not a project member');
+            err.code = 'ASSIGNEE_NOT_PROJECT_MEMBER';
+            taskService.updateTask.mockRejectedValue(err);
+
+            await taskController.update(req, res);
+
+            expect(res.status).toHaveBeenCalledWith(400);
+            expect(res.json).toHaveBeenCalledWith({
+                error: 'Assigned user is not a project member',
+            });
+        });
+
         test('returns 500 on unexpected error', async () => {
             req.params = { id: 'task-1' };
             req.body = { title: 'Updated title' };
@@ -340,6 +376,173 @@ describe('taskController unit tests', () => {
 
             expect(res.status).toHaveBeenCalledWith(500);
             expect(res.json).toHaveBeenCalledWith({ error: 'Failed to delete task' });
+        });
+    });
+
+    describe('domain event publishing', () => {
+        const context = { socketId: 'sock-1', correlationId: 'corr-1', actorId: 'user-123' };
+
+        beforeEach(() => {
+            req.eventContext = { ...context };
+        });
+
+        test('create publishes TaskCreated with the request context', async () => {
+            req.params = { projectId: 'proj-1' };
+            req.body = { title: 'New' };
+            const task = { id: 'task-1', project_id: 'proj-1', column_id: 'col-1', assigned_to: null };
+            taskService.createTask.mockResolvedValue(task);
+
+            await taskController.create(req, res);
+
+            expect(publishDomainEvent).toHaveBeenCalledTimes(1);
+            expect(publishDomainEvent).toHaveBeenCalledWith('TaskCreated', {
+                projectId: 'proj-1',
+                payload: { task },
+            }, context);
+        });
+
+        test('create falls back to the route projectId and also publishes TaskAssigned', async () => {
+            req.params = { projectId: 'proj-1' };
+            req.body = { title: 'New', assignedTo: 'user-456' };
+            const task = { id: 'task-1', column_id: 'col-1', assigned_to: 'user-456' };
+            taskService.createTask.mockResolvedValue(task);
+
+            await taskController.create(req, res);
+
+            expect(publishDomainEvent).toHaveBeenNthCalledWith(1, 'TaskCreated', {
+                projectId: 'proj-1',
+                payload: { task },
+            }, context);
+            expect(publishDomainEvent).toHaveBeenNthCalledWith(2, 'TaskAssigned', expect.objectContaining({
+                projectId: 'proj-1',
+                taskId: 'task-1',
+                assigneeId: 'user-456',
+                assignedBy: 'user-123',
+                previousAssigneeId: null,
+            }), context);
+        });
+
+        test('update publishes TaskUpdated only when assignee is untouched', async () => {
+            req.params = { id: 'task-1' };
+            req.body = { title: 'Renamed' };
+            const task = { id: 'task-1', project_id: 'proj-1', title: 'Renamed' };
+            taskService.updateTask.mockResolvedValue(task);
+
+            await taskController.update(req, res);
+
+            expect(publishDomainEvent).toHaveBeenCalledTimes(1);
+            expect(publishDomainEvent).toHaveBeenCalledWith('TaskUpdated', {
+                projectId: 'proj-1',
+                payload: { task },
+            }, context);
+        });
+
+        test.each(['assignedTo', 'assigned_to'])('update with %s also publishes TaskAssigned', async (key) => {
+            req.params = { id: 'task-1' };
+            req.body = { [key]: 'user-789' };
+            const task = { id: 'task-1', project_id: 'proj-1', assigned_to: 'user-789' };
+            taskService.updateTask.mockResolvedValue(task);
+
+            await taskController.update(req, res);
+
+            expect(publishDomainEvent).toHaveBeenCalledTimes(2);
+            expect(publishDomainEvent).toHaveBeenLastCalledWith('TaskAssigned', {
+                projectId: 'proj-1',
+                payload: { task },
+                taskId: 'task-1',
+                assigneeId: 'user-789',
+                assignedBy: 'user-123',
+                previousAssigneeId: null,
+            }, context);
+        });
+
+        test('updateStatus publishes TaskMoved', async () => {
+            req.params = { id: 'task-1' };
+            req.body = { columnId: 'col-2' };
+            const task = { id: 'task-1', project_id: 'proj-1', column_id: 'col-2' };
+            taskService.updateTaskStatus.mockResolvedValue(task);
+
+            await taskController.updateStatus(req, res);
+
+            expect(publishDomainEvent).toHaveBeenCalledWith('TaskMoved', {
+                projectId: 'proj-1',
+                payload: { task },
+            }, context);
+        });
+
+        test('remove publishes TaskDeleted with the deleted task project', async () => {
+            req.params = { id: 'task-1' };
+            taskService.deleteTask.mockResolvedValue({ id: 'task-1', project_id: 'proj-1' });
+
+            await taskController.remove(req, res);
+
+            expect(publishDomainEvent).toHaveBeenCalledWith('TaskDeleted', {
+                projectId: 'proj-1',
+                payload: { taskId: 'task-1' },
+            }, context);
+        });
+
+        test('builds a context from headers when the middleware did not run', async () => {
+            delete req.eventContext;
+            req.headers = { 'x-socket-id': 'sock-2', 'x-correlation-id': 'corr-2' };
+            req.params = { id: 'task-1' };
+            req.body = { columnId: 'col-2' };
+            taskService.updateTaskStatus.mockResolvedValue({ id: 'task-1', project_id: 'proj-1' });
+
+            await taskController.updateStatus(req, res);
+
+            expect(publishDomainEvent).toHaveBeenCalledWith('TaskMoved', expect.any(Object), {
+                socketId: 'sock-2',
+                correlationId: 'corr-2',
+                actorId: 'user-123',
+            });
+        });
+
+        test('does not wait for the publisher before responding', async () => {
+            publishDomainEvent.mockReturnValueOnce(new Promise(() => {}));
+            req.params = { id: 'task-1' };
+            req.body = { columnId: 'col-2' };
+            taskService.updateTaskStatus.mockResolvedValue({ id: 'task-1', project_id: 'proj-1' });
+
+            await taskController.updateStatus(req, res);
+
+            expect(res.status).toHaveBeenCalledWith(200);
+        });
+
+        const error = (code) => Object.assign(new Error(code || 'Crash'), code ? { code } : {});
+
+        test.each([
+            ['create', 'createTask', { params: { projectId: 'proj-1' }, body: { title: '' } }, error('INVALID_TITLE'), 400],
+            ['create', 'createTask', { params: { projectId: 'proj-1' }, body: { title: 'x' } }, error('PROJECT_NOT_FOUND'), 404],
+            ['create', 'createTask', { params: { projectId: 'proj-1' }, body: { title: 'x' } }, error(), 500],
+            ['update', 'updateTask', { params: { id: 'task-1' }, body: { title: ' ' } }, error('INVALID_TITLE'), 400],
+            ['update', 'updateTask', { params: { id: 'task-1' }, body: { assignedTo: 'u' } }, error('TASK_NOT_FOUND'), 404],
+            ['update', 'updateTask', { params: { id: 'task-1' }, body: { title: 'x' } }, error(), 500],
+            ['updateStatus', 'updateTaskStatus', { params: { id: 'task-1' }, body: { columnId: 'c' } }, error('CROSS_PROJECT_COLUMN'), 400],
+            ['updateStatus', 'updateTaskStatus', { params: { id: 'task-1' }, body: { columnId: 'c' } }, error('COLUMN_NOT_FOUND'), 404],
+            ['updateStatus', 'updateTaskStatus', { params: { id: 'task-1' }, body: { columnId: 'c' } }, error(), 500],
+            ['remove', 'deleteTask', { params: { id: 'task-1' } }, error('INVALID_TASK_ID'), 400],
+            ['remove', 'deleteTask', { params: { id: 'task-1' } }, error('TASK_NOT_FOUND'), 404],
+            ['remove', 'deleteTask', { params: { id: 'task-1' } }, error(), 500],
+        ])('%s does not publish when %s rejects (case %#)', async (action, method, overrides, failure, status) => {
+            Object.assign(req, overrides);
+            taskService[method].mockRejectedValue(failure);
+
+            await taskController[action](req, res);
+
+            expect(res.status).toHaveBeenCalledWith(status);
+            expect(publishDomainEvent).not.toHaveBeenCalled();
+        });
+
+        test('update does not publish when the body is rejected', async () => {
+            req.params = { id: 'task-1' };
+            req.body = { columnId: 'forbidden' };
+
+            await taskController.update(req, res);
+
+            expect(res.status).toHaveBeenCalledWith(400);
+            expect(taskService.updateTask).not.toHaveBeenCalled();
+            expect(publishDomainEvent).not.toHaveBeenCalled();
         });
     });
 });

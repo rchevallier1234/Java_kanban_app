@@ -1,6 +1,7 @@
 var useState = React.useState;
 var useEffect = React.useEffect;
 var useCallback = React.useCallback;
+var useRef = React.useRef;
 var Card = ReactBootstrap.Card;
 var Button = ReactBootstrap.Button;
 var Form = ReactBootstrap.Form;
@@ -85,7 +86,9 @@ function toApiDueDate(dateValue) {
 function getAssigneeInitials(task, assigneeOptions) {
     var assignedTo = task.assigned_to || task.assignedTo;
     var assignee = (assigneeOptions || []).find(function (option) { return option.id === assignedTo; });
-    var label = assignee ? (assignee.email || assignee.id) : assignedTo;
+    var label = assignee
+        ? (assignee.displayName || assignee.display_name || assignee.email || assignee.id)
+        : assignedTo;
 
     if (!label) {
         return '';
@@ -98,6 +101,40 @@ function getAssigneeInitials(task, assigneeOptions) {
     var parts = label.replace(/[^a-zA-Z0-9]+/g, ' ').trim().split(' ');
     return parts.slice(0, 2).map(function (part) { return part.charAt(0); }).join('').toUpperCase() || label.slice(0, 2).toUpperCase();
 }
+
+var boardSyncHandlers = {
+    onEvent: null,
+    onReconnect: null,
+};
+
+var getBoardSync = function () {
+    if (window.boardSync) {
+        return window.boardSync;
+    }
+
+    if (!window.BoardSync || !window.APP_CONFIG.WS_URL) {
+        return null;
+    }
+
+    window.boardSync = window.BoardSync.createBoardSync({
+        url: window.APP_CONFIG.WS_URL,
+        onEvent: function (frame) {
+            if (boardSyncHandlers.onEvent) {
+                boardSyncHandlers.onEvent(frame);
+            }
+        },
+        onReconnect: function (projectId) {
+            if (boardSyncHandlers.onReconnect) {
+                boardSyncHandlers.onReconnect(projectId);
+            }
+        },
+        onError: function (message) {
+            console.warn('Realtime sync error', message);
+        },
+    });
+
+    return window.boardSync;
+};
 
 function TaskCard(props) {
     var task = props.task;
@@ -261,14 +298,53 @@ function ProjectsView(props) {
     var taskSort = _useState24[0];
     var setTaskSort = _useState24[1];
 
-    var assigneeOptions = currentUser.id
-        ? [
-            {
-                id: currentUser.id,
-                email: currentUser.email,
-            },
-        ]
+    var membersModalState = useState(false);
+    var showMembersModal = membersModalState[0];
+    var setShowMembersModal = membersModalState[1];
+
+    var invitationEmailState = useState('');
+    var invitationEmail = invitationEmailState[0];
+    var setInvitationEmail = invitationEmailState[1];
+
+    var invitationSubmittingState = useState(false);
+    var invitationSubmitting = invitationSubmittingState[0];
+    var setInvitationSubmitting = invitationSubmittingState[1];
+
+    var membersMessageState = useState(null);
+    var membersMessage = membersMessageState[0];
+    var setMembersMessage = membersMessageState[1];
+
+    var membersErrorState = useState(null);
+    var membersError = membersErrorState[0];
+    var setMembersError = membersErrorState[1];
+
+    var removingMemberState = useState(null);
+    var removingMemberId = removingMemberState[0];
+    var setRemovingMemberId = removingMemberState[1];
+
+    var projectMembers = selectedProject && Array.isArray(selectedProject.members)
+        ? selectedProject.members
         : [];
+
+    var assigneeOptions = projectMembers.length > 0
+        ? projectMembers
+        : currentUser.id
+            ? [
+                {
+                    id: currentUser.id,
+                    email: currentUser.email,
+                    displayName: currentUser.displayName,
+                    role: 'OWNER',
+                },
+            ]
+            : [];
+
+    var currentUserRole = selectedProject
+        ? selectedProject.current_user_role ||
+            (selectedProject.owner_id === userId ? 'OWNER' : 'EDITOR')
+        : null;
+
+    var canManageMembers = currentUserRole === 'OWNER';
 
     var fetchProjects = useCallback(function () {
         setLoading(true);
@@ -344,6 +420,57 @@ function ProjectsView(props) {
     useEffect(function () {
         fetchProjectDetails(selectedProjectId);
     }, [selectedProjectId, fetchProjectDetails]);
+
+    var selectedProjectRef = useRef(selectedProject);
+    selectedProjectRef.current = selectedProject;
+
+    boardSyncHandlers.onEvent = function (frame) {
+        if (!selectedProjectId || String(frame.projectId) !== String(selectedProjectId)) {
+            return;
+        }
+
+        if (
+            frame.type === 'MemberRemoved' &&
+            frame.payload &&
+            String(frame.payload.userId) === String(userId)
+        ) {
+            setShowMembersModal(false);
+            setSelectedProject(null);
+            fetchProjects().then(function () {
+                setError('Vous avez été retiré de ce projet.');
+            });
+            return;
+        }
+
+        if (window.BoardSync.applyBoardEvent(selectedProjectRef.current, frame) === null) {
+            fetchProjectDetails(selectedProjectId);
+            return;
+        }
+
+        setSelectedProject(function (currentProject) {
+            return window.BoardSync.applyBoardEvent(currentProject, frame) || currentProject;
+        });
+    };
+
+    boardSyncHandlers.onReconnect = function (projectId) {
+        if (projectId && String(projectId) === String(selectedProjectId)) {
+            fetchProjectDetails(selectedProjectId);
+        }
+    };
+
+    useEffect(function () {
+        var sync = selectedProjectId ? getBoardSync() : null;
+
+        if (!sync) {
+            return undefined;
+        }
+
+        sync.subscribe(selectedProjectId);
+
+        return function () {
+            sync.unsubscribe();
+        };
+    }, [selectedProjectId]);
 
     function handleCreateProject(e) {
         e.preventDefault();
@@ -473,7 +600,7 @@ function ProjectsView(props) {
             updateBody.dueDate = toApiDueDate(taskDueDate);
         }
 
-        apiFetch(`/api/tasks/${editingTask.id}`, {
+        apiFetch(`/tasks/${editingTask.id}`, {
             method: 'PATCH',
             headers: {
                 'Content-Type': 'application/json',
@@ -528,8 +655,45 @@ function ProjectsView(props) {
     ) {
         setError(null);
 
+        var projectId = selectedProjectId;
+        var previousTask = null;
+
+        (selectedProject && selectedProject.columns || []).forEach(function (column) {
+            (column.tasks || []).forEach(function (task) {
+                if (task.id === taskId) {
+                    previousTask = { ...task, column_id: task.column_id || column.id };
+                }
+            });
+        });
+
+        var applyTaskLocally = function (task) {
+            setSelectedProject(function (currentProject) {
+                if (!currentProject || currentProject.id !== projectId) {
+                    return currentProject;
+                }
+
+                return window.BoardSync.applyBoardEvent(currentProject, {
+                    type: 'TaskMoved',
+                    projectId: projectId,
+                    payload: { task: task },
+                }) || currentProject;
+            });
+        };
+
+        if (previousTask) {
+            applyTaskLocally({ ...previousTask, column_id: newColumnId });
+        }
+
+        var rollback = function () {
+            if (previousTask) {
+                applyTaskLocally(previousTask);
+            } else {
+                fetchProjectDetails(projectId);
+            }
+        };
+
         apiFetch(
-            `/api/tasks/${taskId}/status`,
+            `/tasks/${taskId}/status`,
             {
                 method: 'PATCH',
                 headers: {
@@ -562,11 +726,16 @@ function ProjectsView(props) {
                     );
                 }
 
-                return fetchProjectDetails(
-                    selectedProjectId,
-                );
+                if (!previousTask) {
+                    return fetchProjectDetails(projectId);
+                }
+
+                if (result.data && result.data.id === taskId && result.data.column_id) {
+                    applyTaskLocally(result.data);
+                }
             })
             .catch(function (err) {
+                rollback();
                 setError(err.message);
             });
     }
@@ -672,7 +841,7 @@ function ProjectsView(props) {
     function handleDeleteTask(taskId) {
         setError(null);
 
-        apiFetch(`/api/tasks/${taskId}`, {
+        apiFetch(`/tasks/${taskId}`, {
             method: 'DELETE',
         })
             .then(function (res) {
@@ -758,7 +927,7 @@ function ProjectsView(props) {
 
         setError(null);
 
-        apiFetch(`/api/columns/${columnId}`, {
+        apiFetch(`/columns/${columnId}`, {
             method: 'PATCH',
             headers: {
                 'Content-Type': 'application/json',
@@ -802,7 +971,7 @@ function ProjectsView(props) {
     function handleDeleteColumn(columnId) {
         setError(null);
 
-        apiFetch(`/api/columns/${columnId}`, {
+        apiFetch(`/columns/${columnId}`, {
             method: 'DELETE',
         })
             .then(function (res) {
@@ -978,6 +1147,92 @@ function ProjectsView(props) {
         });
     }
 
+    function getMemberLabel(member) {
+        return member.displayName || member.display_name || member.email || member.id;
+    }
+
+    function openMembersModal() {
+        setMembersError(null);
+        setMembersMessage(null);
+        setInvitationEmail('');
+        setShowMembersModal(true);
+    }
+
+    function handleInviteMember(event) {
+        event.preventDefault();
+
+        var normalizedEmail = invitationEmail.trim().toLowerCase();
+
+        if (!normalizedEmail) {
+            setMembersError('L’adresse e-mail est obligatoire.');
+            return;
+        }
+
+        setInvitationSubmitting(true);
+        setMembersError(null);
+        setMembersMessage(null);
+
+        apiFetch(`/projects/${selectedProjectId}/invitations`, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+            },
+            body: JSON.stringify({
+                email: normalizedEmail,
+                role: 'EDITOR',
+            }),
+        })
+            .then(function (res) {
+                return res.json().catch(function () { return {}; }).then(function (data) {
+                    return { res: res, data: data };
+                });
+            })
+            .then(function (result) {
+                if (!result.res.ok) {
+                    throw new Error(result.data.error || 'Impossible d’envoyer l’invitation');
+                }
+
+                setInvitationEmail('');
+                setMembersMessage(`Invitation envoyée à ${normalizedEmail}.`);
+            })
+            .catch(function (err) {
+                setMembersError(err.message);
+            })
+            .finally(function () {
+                setInvitationSubmitting(false);
+            });
+    }
+
+    function handleRemoveMember(member) {
+        if (!window.confirm(`Retirer ${getMemberLabel(member)} du projet ?`)) {
+            return;
+        }
+
+        setRemovingMemberId(member.id);
+        setMembersError(null);
+        setMembersMessage(null);
+
+        apiFetch(`/projects/${selectedProjectId}/members/${member.id}`, {
+            method: 'DELETE',
+        })
+            .then(function (res) {
+                if (!res.ok) {
+                    return res.json().catch(function () { return {}; }).then(function (data) {
+                        throw new Error(data.error || 'Impossible de retirer ce membre');
+                    });
+                }
+
+                setMembersMessage(`${getMemberLabel(member)} a été retiré du projet.`);
+                return fetchProjectDetails(selectedProjectId);
+            })
+            .catch(function (err) {
+                setMembersError(err.message);
+            })
+            .finally(function () {
+                setRemovingMemberId(null);
+            });
+    }
+
     return (
         <div className="projects-shell">
             {error && <Alert variant="danger" className="py-2">{error}</Alert>}
@@ -1053,11 +1308,22 @@ function ProjectsView(props) {
                             </div>
                         ) : (
                             <div className="kanban-board-shell">
-                                <div className="mb-3 p-3 bg-light rounded">
-                                    <h5 className="font-weight-bold m-0">{selectedProject.name}</h5>
-                                    {selectedProject.description && (
-                                        <p className="text-muted small m-0 mt-1">{selectedProject.description}</p>
-                                    )}
+                                <div className="mb-3 p-3 bg-light rounded d-flex justify-content-between align-items-center">
+                                    <div>
+                                        <h5 className="font-weight-bold m-0">{selectedProject.name}</h5>
+                                        {selectedProject.description && (
+                                            <p className="text-muted small m-0 mt-1">{selectedProject.description}</p>
+                                        )}
+                                    </div>
+
+                                    <Button
+                                        variant="outline-primary"
+                                        size="sm"
+                                        onClick={openMembersModal}
+                                    >
+                                        <i className="fas fa-users mr-1"></i>
+                                        Membres ({projectMembers.length})
+                                    </Button>
                                 </div>
 
                                 <Button
@@ -1071,7 +1337,7 @@ function ProjectsView(props) {
                                         setTaskColumnId('');
                                         setTaskPriority('MEDIUM');
                                         setTaskDueDate('');
-                                        setTaskAssignee(currentUser.id || '');
+                                        setTaskAssignee('');
                                     }}
                                 >
                                     Ajouter une tâche
@@ -1427,7 +1693,7 @@ function ProjectsView(props) {
                                 <Form.Label className="small font-weight-bold">Assignée à</Form.Label>
                                 <Form.Control as="select" value={taskAssignee} onChange={function (e) { return setTaskAssignee(e.target.value); }}>
                                     <option value="">Non assignée</option>
-                                    {assigneeOptions.map(function (assignee) { return <option key={assignee.id} value={assignee.id}>{assignee.email || assignee.id}</option>; })}
+                                    {assigneeOptions.map(function (assignee) { return <option key={assignee.id} value={assignee.id}>{getMemberLabel(assignee)}</option>; })}
                                 </Form.Control>
                             </Form.Group>
                             <div className="d-flex justify-content-end gap-2 project-popup-actions">
@@ -1503,7 +1769,7 @@ function ProjectsView(props) {
                                 <Form.Label className="small font-weight-bold">Assignée à</Form.Label>
                                 <Form.Control as="select" value={taskAssignee} onChange={function (e) { return setTaskAssignee(e.target.value); }}>
                                     <option value="">Non assignée</option>
-                                    {assigneeOptions.map(function (assignee) { return <option key={assignee.id} value={assignee.id}>{assignee.email || assignee.id}</option>; })}
+                                    {assigneeOptions.map(function (assignee) { return <option key={assignee.id} value={assignee.id}>{getMemberLabel(assignee)}</option>; })}
                                 </Form.Control>
                             </Form.Group>
                             <div className="d-flex justify-content-end gap-2 project-popup-actions">
@@ -1515,6 +1781,115 @@ function ProjectsView(props) {
                                 </Button>
                             </div>
                         </Form>
+                    </Card>
+                </div>
+            )}
+
+            {showMembersModal && selectedProject && (
+                <div className="project-popup-backdrop" onClick={function () { return setShowMembersModal(false); }}>
+                    <Card className="project-popup-card p-4" onClick={function (event) { return event.stopPropagation(); }}>
+                        <div className="d-flex justify-content-between align-items-center mb-3">
+                            <div>
+                                <h6 className="font-weight-bold m-0">Membres du projet</h6>
+                                <span className="text-muted small">{selectedProject.name}</span>
+                            </div>
+
+                            <Button
+                                size="sm"
+                                variant="link"
+                                className="p-0 text-muted"
+                                onClick={function () { return setShowMembersModal(false); }}
+                            >
+                                <i className="fas fa-times"></i>
+                            </Button>
+                        </div>
+
+                        {membersError && (
+                            <Alert variant="danger" className="py-2 small">
+                                {membersError}
+                            </Alert>
+                        )}
+
+                        {membersMessage && (
+                            <Alert variant="success" className="py-2 small">
+                                {membersMessage}
+                            </Alert>
+                        )}
+
+                        {canManageMembers && (
+                            <Form onSubmit={handleInviteMember} className="mb-4">
+                                <Form.Group className="mb-2">
+                                    <Form.Label className="small font-weight-bold">
+                                        Inviter un éditeur par e-mail
+                                    </Form.Label>
+                                    <Form.Control
+                                        type="email"
+                                        required
+                                        placeholder="collegue@exemple.com"
+                                        value={invitationEmail}
+                                        onChange={function (event) { return setInvitationEmail(event.target.value); }}
+                                    />
+                                </Form.Group>
+
+                                <Button
+                                    type="submit"
+                                    variant="primary"
+                                    disabled={invitationSubmitting}
+                                >
+                                    {invitationSubmitting ? 'Envoi en cours…' : 'Envoyer l’invitation'}
+                                </Button>
+                            </Form>
+                        )}
+
+                        <div>
+                            <div className="small font-weight-bold mb-2">
+                                Membres ayant accès au projet
+                            </div>
+
+                            {projectMembers.length === 0 ? (
+                                <p className="text-muted small mb-0">
+                                    Aucun membre n’est disponible.
+                                </p>
+                            ) : (
+                                projectMembers.map(function (member) {
+                                    var memberRole = member.role || (member.id === selectedProject.owner_id ? 'OWNER' : 'EDITOR');
+                                    var isOwner = memberRole === 'OWNER';
+
+                                    return (
+                                        <div
+                                            key={member.id}
+                                            className="d-flex justify-content-between align-items-center py-2 border-bottom"
+                                        >
+                                            <div>
+                                                <div className="font-weight-bold small">
+                                                    {getMemberLabel(member)}
+                                                </div>
+                                                {member.displayName && member.email && (
+                                                    <div className="text-muted small">{member.email}</div>
+                                                )}
+                                            </div>
+
+                                            <div className="d-flex align-items-center">
+                                                <Badge variant={isOwner ? 'success' : 'secondary'} className="mr-2">
+                                                    {isOwner ? 'Propriétaire' : 'Éditeur'}
+                                                </Badge>
+
+                                                {canManageMembers && !isOwner && (
+                                                    <Button
+                                                        size="sm"
+                                                        variant="outline-danger"
+                                                        disabled={removingMemberId === member.id}
+                                                        onClick={function () { return handleRemoveMember(member); }}
+                                                    >
+                                                        {removingMemberId === member.id ? 'Suppression…' : 'Retirer'}
+                                                    </Button>
+                                                )}
+                                            </div>
+                                        </div>
+                                    );
+                                })
+                            )}
+                        </div>
                     </Card>
                 </div>
             )}

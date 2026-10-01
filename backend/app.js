@@ -8,6 +8,7 @@ const YAML = require('yaml');
 
 const authRoutes = require('./routes/authRoute');
 const requireAuth = require('./middleware/requireAuth');
+const eventContext = require('./middleware/eventContext');
 const getItems = require('./routes/getItems');
 const addItem = require('./routes/addItem');
 const updateItem = require('./routes/updateItem');
@@ -17,8 +18,11 @@ const taskRoutes = require('./routes/taskRoute');
 const profileRoutes = require('./routes/ProfileRoute');
 const columnRoutes = require('./routes/columnRoute');
 const logger = require('./logger');
+const invitationRoutes = require('./routes/invitationRoute');
 
 const app = express();
+
+app.set('trust proxy', 1);
 
 const frontendOrigin =
     process.env.FRONTEND_ORIGIN ||
@@ -38,12 +42,15 @@ const corsOptions = {
     allowedHeaders: [
         'Content-Type',
         'Authorization',
+        'X-Socket-ID',
+        'X-Correlation-ID',
     ],
 };
 
 app.use(cors(corsOptions));
 app.use(express.json());
 app.use(cookieParser());
+app.use(eventContext);
 
 if (process.env.NODE_ENV !== 'test') {
     app.use((req, res, next) => {
@@ -108,6 +115,9 @@ app.use('/api/tasks', taskRoutes);
 
 app.use('/columns', columnRoutes);
 app.use('/api/columns', columnRoutes);
+
+app.use('/', invitationRoutes);
+app.use('/api', invitationRoutes);
 
 app.get(
     '/items',

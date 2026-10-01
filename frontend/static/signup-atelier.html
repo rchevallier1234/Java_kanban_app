@@ -408,7 +408,7 @@
 
         <p class="footer-link">
             Déjà un compte ?
-            <a href="/login.html">
+            <a id="login-link" href="/login.html">
                 Se connecter
             </a>
         </p>
@@ -434,8 +434,95 @@
             document.getElementById('signup-form');
         const banner =
             document.getElementById('banner');
+        const loginLink =
+            document.getElementById('login-link');
+        const emailInput =
+            document.getElementById('email');
 
-        function setFieldState(fieldElement, isValid) {
+        const searchParameters =
+            new URLSearchParams(
+                window.location.search,
+            );
+
+        function getSafeRedirect(value) {
+            if (!value) {
+                return null;
+            }
+
+            try {
+                const url = new URL(
+                    value,
+                    window.location.origin,
+                );
+
+                if (
+                    url.origin !==
+                    window.location.origin
+                ) {
+                    return null;
+                }
+
+                return (
+                    url.pathname +
+                    url.search +
+                    url.hash
+                );
+            } catch {
+                return null;
+            }
+        }
+
+        const redirectTarget =
+            getSafeRedirect(
+                searchParameters.get('redirect'),
+            );
+
+        const suggestedEmail =
+            searchParameters.get('email');
+
+        if (suggestedEmail) {
+            emailInput.value = suggestedEmail;
+        }
+
+        function buildLoginUrl(email) {
+            const parameters =
+                new URLSearchParams();
+
+            if (redirectTarget) {
+                parameters.set(
+                    'redirect',
+                    redirectTarget,
+                );
+            }
+
+            if (email) {
+                parameters.set('email', email);
+            }
+
+            const query = parameters.toString();
+
+            return query
+                ? `/login.html?${query}`
+                : '/login.html';
+        }
+
+        loginLink.href = buildLoginUrl(
+            emailInput.value.trim(),
+        );
+
+        emailInput.addEventListener(
+            'input',
+            function () {
+                loginLink.href = buildLoginUrl(
+                    emailInput.value.trim(),
+                );
+            },
+        );
+
+        function setFieldState(
+            fieldElement,
+            isValid,
+        ) {
             fieldElement.classList.toggle(
                 'invalid',
                 !isValid,
@@ -452,23 +539,33 @@
             const name =
                 document.getElementById('name');
             const nameField =
-                form.querySelector('[data-field="name"]');
+                form.querySelector(
+                    '[data-field="name"]',
+                );
             const nameIsValid =
                 name.value.trim().length > 0;
 
-            setFieldState(nameField, nameIsValid);
+            setFieldState(
+                nameField,
+                nameIsValid,
+            );
+
             valid = valid && nameIsValid;
 
-            const email =
-                document.getElementById('email');
             const emailField =
-                form.querySelector('[data-field="email"]');
+                form.querySelector(
+                    '[data-field="email"]',
+                );
             const emailIsValid =
                 /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(
-                    email.value.trim(),
+                    emailInput.value.trim(),
                 );
 
-            setFieldState(emailField, emailIsValid);
+            setFieldState(
+                emailField,
+                emailIsValid,
+            );
+
             valid = valid && emailIsValid;
 
             const password =
@@ -484,7 +581,9 @@
                 passwordField,
                 passwordIsValid,
             );
-            valid = valid && passwordIsValid;
+
+            valid =
+                valid && passwordIsValid;
 
             const consent =
                 document.getElementById('consent');
@@ -497,14 +596,16 @@
                 consentField,
                 consent.checked,
             );
-            valid = valid && consent.checked;
+
+            valid =
+                valid && consent.checked;
 
             return valid;
         }
 
         form.addEventListener(
             'submit',
-            async event => {
+            async function (event) {
                 event.preventDefault();
 
                 banner.className = 'banner';
@@ -515,21 +616,25 @@
                 }
 
                 const submitButton =
-                    form.querySelector('button.submit');
+                    form.querySelector(
+                        'button.submit',
+                    );
 
                 submitButton.disabled = true;
                 submitButton.textContent =
                     'Création en cours…';
+
+                const email =
+                    emailInput.value
+                        .trim()
+                        .toLowerCase();
 
                 const payload = {
                     name: document
                         .getElementById('name')
                         .value
                         .trim(),
-                    email: document
-                        .getElementById('email')
-                        .value
-                        .trim(),
+                    email,
                     password: document
                         .getElementById('password')
                         .value,
@@ -545,13 +650,17 @@
                                 'Content-Type':
                                     'application/json',
                             },
-                            body: JSON.stringify(payload),
+                            body: JSON.stringify(
+                                payload,
+                            ),
                         },
                     );
 
                     const data = await response
                         .json()
-                        .catch(() => ({}));
+                        .catch(function () {
+                            return {};
+                        });
 
                     if (!response.ok) {
                         throw new Error(
@@ -563,15 +672,20 @@
                     banner.className =
                         'banner success';
                     banner.textContent =
-                        'Compte créé. Redirection vers la connexion…';
+                        'Compte créé. Connectez-vous pour accepter l’invitation.';
 
-                    window.setTimeout(() => {
-                        window.location.replace(
-                            '/login.html',
-                        );
-                    }, 1200);
+                    window.setTimeout(
+                        function () {
+                            window.location.replace(
+                                buildLoginUrl(email),
+                            );
+                        },
+                        1200,
+                    );
                 } catch (error) {
-                    banner.className = 'banner error';
+                    banner.className =
+                        'banner error';
+
                     banner.textContent =
                         error.message ||
                         'Une erreur est survenue.';

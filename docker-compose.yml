@@ -2,24 +2,45 @@ services:
   frontend:
     build:
       context: ./frontend
+    image: legacyepitechacr13.azurecr.io/frontend:latest
     ports:
-      - "3001:80"
+      - "80:80"
+      - "443:443"
+    environment:
+      DOMAIN: ${DOMAIN:-localhost}
+    volumes:
+      - certbot_www:/var/www/certbot
+      - nginx_ssl:/etc/nginx/ssl
     depends_on:
       - backend
+      - websocket-handler
     restart: unless-stopped
+
+  certbot:
+    image: certbot/certbot:latest
+    entrypoint: ["/bin/sh", "/opt/certbot/run.sh"]
     environment:
-      API_URL: ${API_URL:-http://localhost:3000}
+      DOMAIN: ${DOMAIN:-localhost}
+      CERTBOT_EMAIL: ${CERTBOT_EMAIL:-}
+      CERTBOT_STAGING: ${CERTBOT_STAGING:-0}
+    volumes:
+      - ./certbot/run.sh:/opt/certbot/run.sh:ro,z
+      - certbot_www:/var/www/certbot
+      - letsencrypt:/etc/letsencrypt
+      - nginx_ssl:/etc/nginx/ssl
+    depends_on:
+      - frontend
+    restart: unless-stopped
 
   backend:
     build:
       context: ./backend
-    ports:
-      - "3000:3000"
+    image: legacyepitechacr13.azurecr.io/backend:latest
     environment:
       PORT: 3000
       NODE_ENV: production
       NODE_OPTIONS: --dns-result-order=ipv4first
-      FRONTEND_ORIGIN: http://localhost:3001
+      FRONTEND_ORIGIN: https://${DOMAIN:-localhost}
       JWT_SECRET: ${JWT_SECRET:-super-secret-jwt-key-for-dev}
       JWT_EXPIRES_IN: ${JWT_EXPIRES_IN:-1h}
       MYSQL_HOST: mysql
@@ -29,6 +50,12 @@ services:
       MYSQL_DB: ${MYSQL_DB:-todo_app}
       REDIS_HOST: redis
       REDIS_PORT: 6379
+      SMTP_HOST: ${SMTP_HOST:-mailpit}
+      SMTP_PORT: ${SMTP_PORT:-1025}
+      SMTP_SECURE: ${SMTP_SECURE:-false}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      EMAIL_FROM: ${EMAIL_FROM:-Atelier <no-reply@atelier.local>}
       OTEL_SERVICE_NAME: backend
       OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318
       OTEL_EXPORTER_OTLP_PROTOCOL: http/json
@@ -37,11 +64,20 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
+      mailpit:
+        condition: service_started
       otel-collector:
         condition: service_started
     restart: unless-stopped
 
+  mailpit:
+    image: axllent/mailpit:latest
+    ports:
+      - "8025:8025"
+    restart: unless-stopped
+
   notifier:
+    image: legacyepitechacr13.azurecr.io/backend:latest
     build:
       context: ./backend
     command: ["node", "notifier.js"]
@@ -55,9 +91,49 @@ services:
         condition: service_healthy
     restart: unless-stopped
 
+  websocket-handler:
+    build:
+      context: ./backend
+    command: ["node", "websocket.js"]
+    ports:
+      - "${WEBSOCKET_PORT:-3002}:3002"
+    environment:
+      NODE_ENV: production
+      NODE_OPTIONS: --dns-result-order=ipv4first
+      WEBSOCKET_PORT: 3002
+      FRONTEND_ORIGIN: https://${DOMAIN:-localhost}
+      JWT_SECRET: ${JWT_SECRET:-super-secret-jwt-key-for-dev}
+      MYSQL_HOST: mysql
+      MYSQL_PORT: 3306
+      MYSQL_USER: ${MYSQL_USER:-root}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:-todo_password}
+      MYSQL_DB: ${MYSQL_DB:-todo_app}
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      WEBSOCKET_CONSUMER_GROUP: websocket-handler
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:3002/health').then((r) => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))",
+        ]
+      interval: 10s
+      timeout: 3s
+      retries: 6
+      start_period: 10s
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+
   mysql:
     image: mysql:8.4
     environment:
+      MYSQL_ROOT_HOST: '%'
       MYSQL_ROOT_PASSWORD: ${MYSQL_PASSWORD:-todo_password}
       MYSQL_DATABASE: ${MYSQL_DB:-todo_app}
     volumes:
@@ -136,7 +212,7 @@ services:
     image: grafana/grafana:11.5.2
     hostname: grafana
     ports:
-      - "3002:3000"
+      - "3003:3000"
     volumes:
       - ./observability/grafana/provisioning:/etc/grafana/provisioning:ro,z
       - grafana_data:/var/lib/grafana
@@ -189,3 +265,6 @@ volumes:
   tempo_data:
   loki_data:
   grafana_data:
+  certbot_www:
+  letsencrypt:
+  nginx_ssl:

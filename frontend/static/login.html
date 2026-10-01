@@ -264,7 +264,10 @@
 
         <p class="footer-link">
             Pas encore de compte ?
-            <a href="/signup-atelier.html">
+            <a
+                id="signup-link"
+                href="/signup-atelier.html"
+            >
                 Créer un compte
             </a>
         </p>
@@ -286,12 +289,75 @@
         const API_BASE =
             window.APP_CONFIG.API_BASE_URL;
 
+        const searchParameters =
+            new URLSearchParams(
+                window.location.search,
+            );
+        const suggestedEmail =
+            searchParameters.get('email');
+
+        if (suggestedEmail) {
+            document.getElementById('email').value =
+                suggestedEmail;
+        }
+
+        function getSafeRedirect(value) {
+            if (!value) {
+                return null;
+            }
+
+            try {
+                const url = new URL(
+                    value,
+                    window.location.origin,
+                );
+
+                if (
+                    url.origin !==
+                    window.location.origin
+                ) {
+                    return null;
+                }
+
+                return (
+                    url.pathname +
+                    url.search +
+                    url.hash
+                );
+            } catch {
+                return null;
+            }
+        }
+
+        const redirectTarget =
+            getSafeRedirect(
+                searchParameters.get('redirect'),
+            ) || '/kanban.html';
+
         const form =
             document.getElementById('login-form');
         const banner =
             document.getElementById('banner');
         const submitButton =
             form.querySelector('button[type="submit"]');
+        const signupLink =
+            document.getElementById(
+                'signup-link',
+            );
+
+        const requestedRedirect =
+            searchParameters.get('redirect');
+
+        if (
+            signupLink &&
+            requestedRedirect &&
+            getSafeRedirect(requestedRedirect)
+        ) {
+            signupLink.href =
+                `/signup-atelier.html?redirect=${encodeURIComponent(
+                    redirectTarget,
+                )}`;
+        }
 
 
         form.addEventListener(
@@ -340,7 +406,7 @@
                         );
                     }
 
-                    window.location.replace('/kanban.html');
+                    window.location.replace(redirectTarget,);
                 } catch (error) {
                     banner.textContent =
                         error.message ||

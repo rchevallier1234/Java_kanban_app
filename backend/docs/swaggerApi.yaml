@@ -28,6 +28,9 @@ tags:
   - name: Columns
     description: Board columns management
 
+  - name: Project Members
+    description: Project invitations and membership
+
 paths:
   /auth/register:
     post:
@@ -375,9 +378,15 @@ paths:
       tags:
         - Kanban Tasks
       summary: Create a task in a project
+      description: >-
+        On success, publishes a `TaskCreated` domain event (and `TaskAssigned` when
+        the task is created with an assignee) to the project's realtime room.
       operationId: createProjectTask
       security:
         - cookieAuth: []
+      parameters:
+        - $ref: "#/components/parameters/SocketIdHeader"
+        - $ref: "#/components/parameters/CorrelationIdHeader"
       requestBody:
         required: true
         content:
@@ -422,10 +431,16 @@ paths:
       tags:
         - Kanban Tasks
       summary: Update a task
-      description: Only the title and description can be updated with this endpoint
+      description: >-
+        Only the title and description can be updated with this endpoint.
+        On success, publishes a `TaskUpdated` domain event (and `TaskAssigned` when
+        the body contains `assignedTo` / `assigned_to`) to the project's realtime room.
       operationId: updateKanbanTask
       security:
         - cookieAuth: []
+      parameters:
+        - $ref: "#/components/parameters/SocketIdHeader"
+        - $ref: "#/components/parameters/CorrelationIdHeader"
       requestBody:
         required: true
         content:
@@ -461,9 +476,13 @@ paths:
       tags:
         - Kanban Tasks
       summary: Delete a task
+      description: On success, publishes a `TaskDeleted` domain event to the project's realtime room.
       operationId: deleteKanbanTask
       security:
         - cookieAuth: []
+      parameters:
+        - $ref: "#/components/parameters/SocketIdHeader"
+        - $ref: "#/components/parameters/CorrelationIdHeader"
       responses:
         "204":
           description: Task deleted
@@ -490,9 +509,13 @@ paths:
       tags:
         - Kanban Tasks
       summary: Move a task to another column
+      description: On success, publishes a `TaskMoved` domain event to the project's realtime room.
       operationId: updateTaskStatus
       security:
         - cookieAuth: []
+      parameters:
+        - $ref: "#/components/parameters/SocketIdHeader"
+        - $ref: "#/components/parameters/CorrelationIdHeader"
       requestBody:
         required: true
         content:
@@ -634,6 +657,7 @@ paths:
       tags:
         - Columns
       summary: Create custom column
+      description: On success, publishes a `ColumnCreated` domain event to the project's realtime room.
       operationId: createColumn
       security:
         - cookieAuth: []
@@ -644,6 +668,8 @@ paths:
           schema:
             type: string
             format: uuid
+        - $ref: "#/components/parameters/SocketIdHeader"
+        - $ref: "#/components/parameters/CorrelationIdHeader"
       requestBody:
         required: true
         content:
@@ -675,6 +701,7 @@ paths:
       tags:
         - Columns
       summary: Batch update column positions/indices
+      description: On success, publishes a `ColumnsReordered` domain event to the project's realtime room.
       operationId: reorderColumns
       security:
         - cookieAuth: []
@@ -685,6 +712,8 @@ paths:
           schema:
             type: string
             format: uuid
+        - $ref: "#/components/parameters/SocketIdHeader"
+        - $ref: "#/components/parameters/CorrelationIdHeader"
       requestBody:
         required: true
         content:
@@ -718,6 +747,7 @@ paths:
       tags:
         - Columns
       summary: Rename column
+      description: On success, publishes a `ColumnRenamed` domain event to the project's realtime room.
       operationId: renameColumn
       security:
         - cookieAuth: []
@@ -728,6 +758,8 @@ paths:
           schema:
             type: string
             format: uuid
+        - $ref: "#/components/parameters/SocketIdHeader"
+        - $ref: "#/components/parameters/CorrelationIdHeader"
       requestBody:
         required: true
         content:
@@ -758,6 +790,7 @@ paths:
       tags:
         - Columns
       summary: Delete column
+      description: On success, publishes a `ColumnDeleted` domain event to the project's realtime room.
       operationId: deleteColumn
       security:
         - cookieAuth: []
@@ -779,6 +812,8 @@ paths:
           required: false
           schema:
             type: boolean
+        - $ref: "#/components/parameters/SocketIdHeader"
+        - $ref: "#/components/parameters/CorrelationIdHeader"
       responses:
         "204":
           description: Column deleted
@@ -794,6 +829,99 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
+
+  /invitations/accept:
+    post:
+      tags:
+        - Project Members
+      summary: Accept a project invitation
+      description: >-
+        Adds the authenticated user to the invited project. Also mounted under `/api`.
+        On success, publishes a `MemberJoined` domain event to the project's realtime room.
+      operationId: acceptInvitation
+      security:
+        - cookieAuth: []
+      parameters:
+        - $ref: "#/components/parameters/SocketIdHeader"
+        - $ref: "#/components/parameters/CorrelationIdHeader"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AcceptInvitationRequest"
+      responses:
+        "200":
+          description: Invitation accepted
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AcceptInvitationResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: Invitation was sent to another email address
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "410":
+          description: Invitation expired or revoked
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
+
+  /projects/{projectId}/members/{userId}:
+    parameters:
+      - $ref: "#/components/parameters/ProjectIdWithName"
+      - name: userId
+        in: path
+        required: true
+        description: Identifier of the member to remove
+        schema:
+          type: string
+          format: uuid
+
+    delete:
+      tags:
+        - Project Members
+      summary: Remove a member from a project
+      description: >-
+        Only the project owner can remove members. Also mounted under `/api`.
+        On success, publishes a `MemberRemoved` domain event: the rest of the room is notified
+        and every socket of the removed user is evicted from the project's realtime room.
+      operationId: removeProjectMember
+      security:
+        - cookieAuth: []
+      parameters:
+        - $ref: "#/components/parameters/SocketIdHeader"
+        - $ref: "#/components/parameters/CorrelationIdHeader"
+      responses:
+        "204":
+          description: Member removed
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: Only the project owner can remove members
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
 
 components:
   securitySchemes:
@@ -839,6 +967,30 @@ components:
       schema:
         type: string
         format: uuid
+
+    SocketIdHeader:
+      name: X-Socket-ID
+      in: header
+      required: false
+      description: >-
+        Realtime socket identifier received in the `connected` WebSocket message
+        (see documentation/WebSocket.md). It is copied into the published domain event
+        so the WebSocket handler does not send the resulting frame back to the emitting
+        socket. Blank values are ignored.
+      schema:
+        type: string
+        example: 3f0c1c9e-5a8b-4d8e-9a57-2b1f6c0d4e21
+
+    CorrelationIdHeader:
+      name: X-Correlation-ID
+      in: header
+      required: false
+      description: >-
+        Identifier propagated into the published domain event and its WebSocket frame
+        for tracing. A random UUID is generated when the header is missing or blank.
+      schema:
+        type: string
+        example: 7d2b6a4e-1c3f-4b8a-9e0d-5f6a7b8c9d0e
 
   responses:
     BadRequest:
@@ -1294,6 +1446,35 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/ColumnOrderItem"
+
+    AcceptInvitationRequest:
+      type: object
+      required:
+        - token
+      properties:
+        token:
+          type: string
+          description: Invitation token received by email
+
+    ProjectMember:
+      type: object
+      additionalProperties: true
+      description: Membership row of the project (user identity and role)
+      properties:
+        role:
+          type: string
+          example: EDITOR
+
+    AcceptInvitationResponse:
+      type: object
+      required:
+        - project
+        - member
+      properties:
+        project:
+          $ref: "#/components/schemas/ProjectSummary"
+        member:
+          $ref: "#/components/schemas/ProjectMember"
 
     ColumnResponse:
       type: object

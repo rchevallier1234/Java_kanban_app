@@ -47,10 +47,10 @@ async function register(req, res) {
 const AUTH_COOKIE = 'access_token';
 const COOKIE_MAX_AGE = 24 * 60 * 60 * 1000;
 
-function getCookieOptions() {
+function getCookieOptions(req) {
     return {
         httpOnly: true,
-        secure: process.env.NODE_ENV === 'production',
+        secure: req.secure,
         sameSite: 'lax',
         maxAge: COOKIE_MAX_AGE,
         path: '/',
@@ -71,7 +71,7 @@ async function login(req, res) {
         res.cookie(
             AUTH_COOKIE,
             token,
-            getCookieOptions(),
+            getCookieOptions(req),
         );
         logger.info('user logged in', {
             userId: user.id,
@@ -107,7 +107,7 @@ async function login(req, res) {
 function logout(req, res) {
     res.clearCookie(AUTH_COOKIE, {
         httpOnly: true,
-        secure: process.env.NODE_ENV === 'production',
+        secure: req.secure,
         sameSite: 'lax',
         path: '/',
     });
