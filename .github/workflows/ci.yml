@@ -59,6 +59,74 @@ jobs:
       - name: Audit frontend dependencies
         run: npm audit --audit-level=moderate --prefix frontend
 
+  deploy:
+    name: Deploy to Azure VM
+    runs-on: self-hosted
+    needs: [lint, test, security]
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    timeout-minutes: 15
+    permissions:
+      id-token: write
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Azure CLI (Ephemeral)
+        run: |
+          set -euo pipefail
+          VENV_PATH="$RUNNER_TEMP/azure-cli-venv"
+
+          python3 -m venv --without-pip "$VENV_PATH"
+          curl -sS https://bootstrap.pypa.io/get-pip.py | "$VENV_PATH/bin/python3"
+          "$VENV_PATH/bin/pip" install --no-cache-dir azure-cli
+
+          echo "$VENV_PATH/bin" >> $GITHUB_PATH
+
+      - name: Azure Login (OIDC)
+        uses: azure/login@v2
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Build and Push Images to ACR
+        run: |
+          az acr login --name ${{ secrets.ACR_NAME }}
+          docker build -t ${{ secrets.ACR_NAME }}.azurecr.io/backend:latest ./backend
+          docker build -t ${{ secrets.ACR_NAME }}.azurecr.io/frontend:latest ./frontend
+          docker push ${{ secrets.ACR_NAME }}.azurecr.io/backend:latest
+          docker push ${{ secrets.ACR_NAME }}.azurecr.io/frontend:latest
+
+      - name: Deploy via Run Command
+        run: |
+          set -euo pipefail
+
+          BUNDLE_B64=$(tar -czf - docker-compose.yml observability certbot | base64 -w 0)
+          ACR_TOKEN=$(az acr login --name "${{ secrets.ACR_NAME }}" --expose-token --query accessToken -o tsv)
+
+          az vm run-command invoke \
+            --resource-group "${{ secrets.AZURE_RESOURCE_GROUP }}" \
+            --name "${{ secrets.AZURE_VM_NAME }}" \
+            --command-id 'RunShellScript' \
+            --scripts \
+              "#!/bin/bash" \
+              "set -e" \
+              "mkdir -p /opt/app" \
+              "rm -rf /opt/app/certbot" \
+              "echo '$BUNDLE_B64' | base64 -d | tar -xzf - -C /opt/app" \
+              "cd /opt/app" \
+              "echo '$ACR_TOKEN' | docker login ${{ secrets.ACR_NAME }}.azurecr.io -u 00000000-0000-0000-0000-000000000000 --password-stdin" \
+              "docker compose pull" \
+              "docker compose up -d mysql" \
+              "docker compose run --rm backend npm run migrate" \
+              "docker compose up -d --no-build --remove-orphans" \
+              "docker image prune -af --filter 'until=24h'"
+
+      - name: Cleanup Azure CLI
+        if: always()
+        run: |
+          rm -rf "$RUNNER_TEMP/azure-cli-venv"
+
   notify:
     name: Notify Failure (Discord)
     runs-on: self-hosted
