@@ -39,10 +39,14 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         Map<String, List<String>> errors = new LinkedHashMap<>();
         for (FieldError error : ex.getBindingResult().getFieldErrors()) {
             String message = Objects.requireNonNullElse(error.getDefaultMessage(), "Invalid value");
-            errors.computeIfAbsent(error.getField(), _ -> new ArrayList<>()).add(message);
+            List<String> fieldMessages = errors.computeIfAbsent(error.getField(), _ -> new ArrayList<>());
+            if (!fieldMessages.contains(message)) {
+                fieldMessages.add(message);
+            }
         }
 
-        ProblemDetail problem = buildProblemDetail(HttpStatus.BAD_REQUEST, "Validation failed", "Request validation failed");
+        String primaryMessage = resolvePrimaryValidationMessage(errors);
+        ProblemDetail problem = buildProblemDetail(HttpStatus.BAD_REQUEST, "Validation failed", primaryMessage);
         problem.setProperty("errors", errors);
 
         return ResponseEntity.status(HttpStatus.BAD_REQUEST).headers(headers).body(problem);
@@ -55,19 +59,35 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
             HttpStatusCode status,
             WebRequest request
     ) {
-        ProblemDetail problem = buildProblemDetail(HttpStatus.BAD_REQUEST, "Malformed request", "Request body is missing or malformed");
+        ProblemDetail problem = buildProblemDetail(
+                HttpStatus.BAD_REQUEST,
+                "Malformed request",
+                "Request body is missing or malformed"
+        );
         return ResponseEntity.status(HttpStatus.BAD_REQUEST).headers(headers).body(problem);
     }
 
-    @ExceptionHandler(IllegalArgumentException.class)
-    public ProblemDetail handleIllegalArgument(IllegalArgumentException ex) {
-        String detail = Objects.requireNonNullElse(ex.getMessage(), "Invalid request");
+    @ExceptionHandler(EmailAlreadyExistsException.class)
+    public ProblemDetail handleEmailAlreadyExists(EmailAlreadyExistsException ex) {
+        String detail = Objects.requireNonNullElse(ex.getMessage(), EmailAlreadyExistsException.DEFAULT_MESSAGE);
+        return buildProblemDetail(HttpStatus.CONFLICT, "Conflict", detail);
+    }
+
+    @ExceptionHandler(UserNotFoundException.class)
+    public ProblemDetail handleUserNotFound(UserNotFoundException ex) {
+        String detail = Objects.requireNonNullElse(ex.getMessage(), UserNotFoundException.DEFAULT_MESSAGE);
+        return buildProblemDetail(HttpStatus.NOT_FOUND, "Not found", detail);
+    }
+
+    @ExceptionHandler(InvalidPasswordException.class)
+    public ProblemDetail handleInvalidPassword(InvalidPasswordException ex) {
+        String detail = Objects.requireNonNullElse(ex.getMessage(), InvalidPasswordException.DEFAULT_MESSAGE);
         return buildProblemDetail(HttpStatus.BAD_REQUEST, "Bad request", detail);
     }
 
     @ExceptionHandler(BadCredentialsException.class)
     public ProblemDetail handleBadCredentials(BadCredentialsException ex) {
-        return buildProblemDetail(HttpStatus.UNAUTHORIZED, "Unauthorized", "Invalid credentials");
+        return buildProblemDetail(HttpStatus.UNAUTHORIZED, "Unauthorized", "Invalid email or password");
     }
 
     @ExceptionHandler(AccessDeniedException.class)
@@ -81,9 +101,23 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         return buildProblemDetail(HttpStatus.INTERNAL_SERVER_ERROR, "Internal server error", "An unexpected error occurred");
     }
 
+    private String resolvePrimaryValidationMessage(Map<String, List<String>> errors) {
+        List<String> emailErrors = errors.get("email");
+        if (emailErrors != null && !emailErrors.isEmpty()) {
+            return emailErrors.getFirst();
+        }
+        for (List<String> messages : errors.values()) {
+            if (messages != null && !messages.isEmpty()) {
+                return messages.getFirst();
+            }
+        }
+        return "Request validation failed";
+    }
+
     private ProblemDetail buildProblemDetail(HttpStatus status, String title, String detail) {
         ProblemDetail problem = ProblemDetail.forStatusAndDetail(status, detail);
         problem.setTitle(title);
+        problem.setProperty("error", detail);
         problem.setProperty("timestamp", Instant.now());
         return problem;
     }

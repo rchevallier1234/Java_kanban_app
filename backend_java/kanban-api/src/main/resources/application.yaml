@@ -1,8 +1,33 @@
+server:
+  request:
+    header:
+      forwarded:
+        strategy: framework
+
 spring:
   application:
-    name: kanban-api
+    name: ${SPRING_APPLICATION_NAME:kanban-api}
   datasource:
-    url: jdbc:postgresql://localhost:5432/kanban
-    username: postgres
-    password: postgres
+    url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://localhost:5432/kanban}
+    username: ${SPRING_DATASOURCE_USERNAME:postgres}
+    password: ${SPRING_DATASOURCE_PASSWORD:postgres}
     driver-class-name: org.postgresql.Driver
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+
+springdoc:
+  api-docs:
+    enabled: ${SPRINGDOC_ENABLED:false}
+  swagger-ui:
+    enabled: ${SPRINGDOC_ENABLED:false}
+
+app:
+  jwt:
+    secret: ${JWT_SECRET:}
+    issuer: ${JWT_ISSUER:todo-app}
+    audience: ${JWT_AUDIENCE:todo-app-web}
+    expiration: ${JWT_EXPIRES_IN:1h}
+  cors:
+    allowed-origin: ${FRONTEND_ORIGIN:http://localhost:3001}

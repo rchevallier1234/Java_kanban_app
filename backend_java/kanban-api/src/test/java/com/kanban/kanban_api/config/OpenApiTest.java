@@ -1,8 +1,12 @@
 package com.kanban.kanban_api.config;
 
 import com.kanban.kanban_api.controller.AuthController;
+import com.kanban.kanban_api.controller.ProfileController;
 import com.kanban.kanban_api.exception.GlobalExceptionHandler;
+import com.kanban.kanban_api.repository.UserRepository;
 import com.kanban.kanban_api.service.AuthService;
+import com.kanban.kanban_api.service.ProfileService;
+import com.kanban.kanban_api.service.TokenService;
 import org.junit.jupiter.api.Test;
 import org.springdoc.core.configuration.SpringDocConfiguration;
 import org.springdoc.core.properties.SpringDocConfigProperties;
@@ -14,14 +18,15 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.ImportAutoConfiguration;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-@WebMvcTest(AuthController.class)
-@Import({SecurityConfig.class, OpenApiConfig.class, AuthService.class, GlobalExceptionHandler.class})
+@WebMvcTest({AuthController.class, ProfileController.class})
+@Import({SecurityConfig.class, OpenApiConfig.class, GlobalExceptionHandler.class})
 @ImportAutoConfiguration({
         SpringDocConfiguration.class,
         SpringDocConfigProperties.class,
@@ -35,14 +40,40 @@ class OpenApiTest {
     @Autowired
     private MockMvc mockMvc;
 
+    @MockitoBean
+    private AuthService authService;
+
+    @MockitoBean
+    private ProfileService profileService;
+
+    @MockitoBean
+    private TokenService tokenService;
+
+    @MockitoBean
+    private UserRepository userRepository;
+
     @Test
     void openApiSpecShouldBePublicAndDocumentAuthEndpoints() throws Exception {
         mockMvc.perform(get("/v3/api-docs"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.info.title").value("Kanban API"))
-                .andExpect(jsonPath("$.components.securitySchemes.bearerAuth.scheme").value("bearer"))
+                .andExpect(jsonPath("$.components.securitySchemes.cookieAuth.type").value("apiKey"))
+                .andExpect(jsonPath("$.components.securitySchemes.cookieAuth.in").value("cookie"))
+                .andExpect(jsonPath("$.components.securitySchemes.cookieAuth.name").value("access_token"))
                 .andExpect(jsonPath("$.paths['/api/auth/register'].post").exists())
-                .andExpect(jsonPath("$.paths['/api/auth/login'].post").exists());
+                .andExpect(jsonPath("$.paths['/api/auth/register'].post.security").isEmpty())
+                .andExpect(jsonPath("$.paths['/api/auth/login'].post").exists())
+                .andExpect(jsonPath("$.paths['/api/auth/login'].post.security").isEmpty())
+                .andExpect(jsonPath("$.paths['/api/auth/logout'].post").exists())
+                .andExpect(jsonPath("$.paths['/api/auth/logout'].post.security").isEmpty())
+                .andExpect(jsonPath("$.paths['/api/auth/me'].get").exists())
+                .andExpect(jsonPath("$.paths['/api/auth/me'].get.parameters").doesNotExist())
+                .andExpect(jsonPath("$.paths['/api/profile'].get").exists())
+                .andExpect(jsonPath("$.paths['/api/profile'].get.parameters").doesNotExist())
+                .andExpect(jsonPath("$.paths['/api/profile'].patch").exists())
+                .andExpect(jsonPath("$.paths['/api/profile'].delete").exists())
+                .andExpect(jsonPath("$.paths['/api/profile/password'].patch").exists())
+                .andExpect(jsonPath("$.paths['/api/profile/export'].get").exists());
     }
 
     @Test
