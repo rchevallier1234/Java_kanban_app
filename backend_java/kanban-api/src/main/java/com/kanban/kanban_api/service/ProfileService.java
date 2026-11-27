@@ -37,17 +37,20 @@ public class ProfileService {
     private final PasswordEncoder passwordEncoder;
     private final TokenService tokenService;
     private final ProfileMapper profileMapper;
+    private final ProjectService projectService;
 
     public ProfileService(
             UserRepository userRepository,
             PasswordEncoder passwordEncoder,
             TokenService tokenService,
-            ProfileMapper profileMapper
+            ProfileMapper profileMapper,
+            ProjectService projectService
     ) {
         this.userRepository = userRepository;
         this.passwordEncoder = passwordEncoder;
         this.tokenService = tokenService;
         this.profileMapper = profileMapper;
+        this.projectService = projectService;
     }
 
     @Transactional(readOnly = true)
@@ -98,8 +101,11 @@ public class ProfileService {
     @Transactional(readOnly = true)
     public ProfileExportResponse exportUserData(UUID userId) {
         User user = findUserOrThrow(userId);
-        // TODO: Include user projects once projects are migrated to the Java backend
-        return profileMapper.toProfileExportResponse(user, Instant.now(), List.of());
+        return profileMapper.toProfileExportResponse(
+                user,
+                Instant.now(),
+                projectService.getProjectsWithDetails(userId)
+        );
     }
 
     @Transactional

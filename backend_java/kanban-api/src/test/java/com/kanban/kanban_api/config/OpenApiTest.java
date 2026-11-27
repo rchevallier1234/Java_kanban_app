@@ -2,10 +2,12 @@ package com.kanban.kanban_api.config;
 
 import com.kanban.kanban_api.controller.AuthController;
 import com.kanban.kanban_api.controller.ProfileController;
+import com.kanban.kanban_api.controller.ProjectController;
 import com.kanban.kanban_api.exception.GlobalExceptionHandler;
 import com.kanban.kanban_api.repository.UserRepository;
 import com.kanban.kanban_api.service.AuthService;
 import com.kanban.kanban_api.service.ProfileService;
+import com.kanban.kanban_api.service.ProjectService;
 import com.kanban.kanban_api.service.TokenService;
 import org.junit.jupiter.api.Test;
 import org.springdoc.core.configuration.SpringDocConfiguration;
@@ -25,7 +27,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-@WebMvcTest({AuthController.class, ProfileController.class})
+@WebMvcTest({AuthController.class, ProfileController.class, ProjectController.class})
 @Import({SecurityConfig.class, OpenApiConfig.class, GlobalExceptionHandler.class})
 @ImportAutoConfiguration({
         SpringDocConfiguration.class,
@@ -47,6 +49,9 @@ class OpenApiTest {
     private ProfileService profileService;
 
     @MockitoBean
+    private ProjectService projectService;
+
+    @MockitoBean
     private TokenService tokenService;
 
     @MockitoBean
@@ -66,6 +71,7 @@ class OpenApiTest {
                 .andExpect(jsonPath("$.paths['/api/auth/login'].post.security").isEmpty())
                 .andExpect(jsonPath("$.paths['/api/auth/logout'].post").exists())
                 .andExpect(jsonPath("$.paths['/api/auth/logout'].post.security").isEmpty())
+                .andExpect(jsonPath("$.paths['/api/auth/logout'].post.parameters").doesNotExist())
                 .andExpect(jsonPath("$.paths['/api/auth/me'].get").exists())
                 .andExpect(jsonPath("$.paths['/api/auth/me'].get.parameters").doesNotExist())
                 .andExpect(jsonPath("$.paths['/api/profile'].get").exists())
@@ -73,7 +79,10 @@ class OpenApiTest {
                 .andExpect(jsonPath("$.paths['/api/profile'].patch").exists())
                 .andExpect(jsonPath("$.paths['/api/profile'].delete").exists())
                 .andExpect(jsonPath("$.paths['/api/profile/password'].patch").exists())
-                .andExpect(jsonPath("$.paths['/api/profile/export'].get").exists());
+                .andExpect(jsonPath("$.paths['/api/profile/export'].get").exists())
+                .andExpect(jsonPath("$.paths['/api/projects'].get").exists())
+                .andExpect(jsonPath("$.paths['/api/projects'].post").exists())
+                .andExpect(jsonPath("$.paths['/api/projects/{id}'].get").exists());
     }
 
     @Test

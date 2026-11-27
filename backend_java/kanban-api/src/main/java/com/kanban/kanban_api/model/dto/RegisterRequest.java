@@ -15,7 +15,7 @@ public record RegisterRequest(
         String email,
 
         @NotNull(message = "Password must contain at least 12 characters")
-        @Size(min = 12, message = "Password must contain at least 12 characters")
+        @Size(min = 12, max = 256, message = "Password must contain at least 12 characters and not exceed 256 characters")
         @MaxUtf8Bytes(value = 72, message = "Password must not exceed 72 bytes")
         @Schema(format = "password", minLength = 12, maxLength = 72, accessMode = Schema.AccessMode.WRITE_ONLY, example = "SecurePassword123!")
         String password

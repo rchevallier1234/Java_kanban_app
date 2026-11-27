@@ -11,10 +11,9 @@ services:
     volumes:
       - certbot_www:/var/www/certbot
       - nginx_ssl:/etc/nginx/ssl
-      - ./frontend/static:/usr/share/nginx/html:ro
+      - ./frontend/static:/usr/share/nginx/html:ro,z
     depends_on:
       - backend
-      - websocket-handler
     restart: unless-stopped
 
   certbot:
@@ -35,33 +34,34 @@ services:
 
   backend:
     build:
-      context: ./backend
+      context: ./backend_java/kanban-api
     image: legacyepitechacr13.azurecr.io/backend:latest
     environment:
-      PORT: 3000
-      NODE_ENV: production
-      NODE_OPTIONS: --dns-result-order=ipv4first
+      SERVER_PORT: 3000
+      SPRING_APPLICATION_NAME: backend
       FRONTEND_ORIGIN: https://${DOMAIN:-localhost}
-      JWT_SECRET: ${JWT_SECRET:-super-secret-jwt-key-for-dev}
+      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET must be set (min 32 bytes)}
       JWT_EXPIRES_IN: ${JWT_EXPIRES_IN:-1h}
-      MYSQL_HOST: mysql
-      MYSQL_PORT: 3306
-      MYSQL_USER: ${MYSQL_USER:-root}
-      MYSQL_PASSWORD: ${MYSQL_PASSWORD:-todo_password}
-      MYSQL_DB: ${MYSQL_DB:-todo_app}
-      REDIS_HOST: redis
-      REDIS_PORT: 6379
-      SMTP_HOST: ${SMTP_HOST:-mailpit}
-      SMTP_PORT: ${SMTP_PORT:-1025}
-      SMTP_SECURE: ${SMTP_SECURE:-false}
-      SMTP_USER: ${SMTP_USER:-}
-      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
-      EMAIL_FROM: ${EMAIL_FROM:-Atelier <no-reply@atelier.local>}
-      OTEL_SERVICE_NAME: backend
-      OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318
-      OTEL_EXPORTER_OTLP_PROTOCOL: http/json
+      SPRINGDOC_ENABLED: ${SPRINGDOC_ENABLED:-false}
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB:-kanban}
+      SPRING_DATASOURCE_USERNAME: ${POSTGRES_USER:-postgres}
+      SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+      SPRING_DATA_REDIS_HOST: redis
+      SPRING_DATA_REDIS_PORT: 6379
+      SPRING_MAIL_HOST: ${SMTP_HOST:-mailpit}
+      SPRING_MAIL_PORT: ${SMTP_PORT:-1025}
+      SPRING_MAIL_USERNAME: ${SMTP_USER:-}
+      SPRING_MAIL_PASSWORD: ${SMTP_PASSWORD:-}
+      MANAGEMENT_OPENTELEMETRY_OTLP_ENDPOINT: http://otel-collector:4318
+      MANAGEMENT_OTLP_METRICS_EXPORT_URL: http://otel-collector:4318/v1/metrics
+    healthcheck:
+      test: [ "CMD", "wget", "-q", "--spider", "http://127.0.0.1:3000/actuator/health" ]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
     depends_on:
-      mysql:
+      postgres:
         condition: service_healthy
       redis:
         condition: service_healthy
@@ -77,69 +77,20 @@ services:
       - "8025:8025"
     restart: unless-stopped
 
-  notifier:
-    image: legacyepitechacr13.azurecr.io/backend:latest
-    build:
-      context: ./backend
-    command: [ "node", "notifier.js" ]
+  postgres:
+    image: postgres:17-alpine
     environment:
-      NODE_ENV: production
-      REDIS_HOST: redis
-      REDIS_PORT: 6379
-      NOTIFIER_CONSUMER_GROUP: notifier
-    depends_on:
-      redis:
-        condition: service_healthy
-    restart: unless-stopped
-
-  websocket-handler:
-    image: legacyepitechacr13.azurecr.io/backend:latest
-    build:
-      context: ./backend
-    command: [ "node", "websocket.js" ]
-    ports:
-      - "${WEBSOCKET_PORT:-3002}:3002"
-    environment:
-      NODE_ENV: production
-      NODE_OPTIONS: --dns-result-order=ipv4first
-      WEBSOCKET_PORT: 3002
-      FRONTEND_ORIGIN: https://${DOMAIN:-localhost}
-      JWT_SECRET: ${JWT_SECRET:-super-secret-jwt-key-for-dev}
-      MYSQL_HOST: mysql
-      MYSQL_PORT: 3306
-      MYSQL_USER: ${MYSQL_USER:-root}
-      MYSQL_PASSWORD: ${MYSQL_PASSWORD:-todo_password}
-      MYSQL_DB: ${MYSQL_DB:-todo_app}
-      REDIS_HOST: redis
-      REDIS_PORT: 6379
-      WEBSOCKET_CONSUMER_GROUP: websocket-handler
-    healthcheck:
-      test: [ "CMD", "node", "-e", "fetch('http://127.0.0.1:3002/health').then((r) => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))" ]
-      interval: 10s
-      timeout: 3s
-      retries: 6
-      start_period: 10s
-    depends_on:
-      mysql:
-        condition: service_healthy
-      redis:
-        condition: service_healthy
-    restart: unless-stopped
-
-  mysql:
-    image: mysql:8.4
-    environment:
-      MYSQL_ROOT_HOST: '%'
-      MYSQL_ROOT_PASSWORD: ${MYSQL_PASSWORD:-todo_password}
-      MYSQL_DATABASE: ${MYSQL_DB:-todo_app}
+      POSTGRES_DB: ${POSTGRES_DB:-kanban}
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
     volumes:
-      - mysql_data:/var/lib/mysql
+      - postgres_data:/var/lib/postgresql/data
     healthcheck:
-      test: [ "CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p$$MYSQL_ROOT_PASSWORD --silent" ]
+      test: [ "CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\"" ]
       interval: 5s
       timeout: 5s
       retries: 20
-      start_period: 20s
+      start_period: 10s
     restart: unless-stopped
 
   redis:
@@ -245,7 +196,7 @@ services:
     restart: unless-stopped
 
 volumes:
-  mysql_data:
+  postgres_data:
   prometheus_data:
   tempo_data:
   loki_data:

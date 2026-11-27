@@ -13,6 +13,7 @@ public record LoginRequest(
         @Schema(format = "email", maxLength = 255, example = "test@example.com")
         String email,
 
+        @Size(max = 256, message = "Password must not exceed 256 characters")
         @NotEmpty(message = "Password is required")
         @Schema(format = "password", accessMode = Schema.AccessMode.WRITE_ONLY, example = "SecurePassword123!")
         String password

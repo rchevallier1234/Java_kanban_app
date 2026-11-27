@@ -166,4 +166,21 @@ class AuthServiceTest {
                 .isInstanceOf(BadCredentialsException.class)
                 .hasMessage("Invalid email or password");
     }
+
+    @Test
+    void logoutUserShouldIncrementTokenVersionForUser() {
+        UUID userId = UUID.randomUUID();
+        when(userRepository.incrementTokenVersionById(userId)).thenReturn(1);
+
+        authService.logoutUser(userId);
+
+        verify(userRepository).incrementTokenVersionById(userId);
+    }
+
+    @Test
+    void logoutUserShouldDoNothingWhenUserIdIsNull() {
+        authService.logoutUser(null);
+
+        verify(userRepository, never()).incrementTokenVersionById(any());
+    }
 }
