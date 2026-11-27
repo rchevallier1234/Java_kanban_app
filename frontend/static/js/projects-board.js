@@ -658,41 +658,42 @@ function ProjectsView(props) {
         setError(null);
 
         var projectId = selectedProjectId;
-        var previousTask = null;
-
-        (selectedProject && selectedProject.columns || []).forEach(function (column) {
-            (column.tasks || []).forEach(function (task) {
-                if (task.id === taskId) {
-                    previousTask = { ...task, column_id: task.column_id || column.id };
-                }
-            });
-        });
-
-        var applyTaskLocally = function (task) {
-            setSelectedProject(function (currentProject) {
-                if (!currentProject || currentProject.id !== projectId) {
-                    return currentProject;
-                }
-
-                return window.BoardSync.applyBoardEvent(currentProject, {
-                    type: 'TaskMoved',
-                    projectId: projectId,
-                    payload: { task: task },
-                }) || currentProject;
-            });
-        };
-
-        if (previousTask) {
-            applyTaskLocally({ ...previousTask, column_id: newColumnId });
-        }
-
-        var rollback = function () {
-            if (previousTask) {
-                applyTaskLocally(previousTask);
-            } else {
-                fetchProjectDetails(projectId);
-            }
-        };
+        // TODO: Re-enable BoardSync optimistic update when WebSocket board sync is migrated to the Java backend
+        // var previousTask = null;
+        //
+        // (selectedProject && selectedProject.columns || []).forEach(function (column) {
+        //     (column.tasks || []).forEach(function (task) {
+        //         if (task.id === taskId) {
+        //             previousTask = { ...task, column_id: task.column_id || column.id };
+        //         }
+        //     });
+        // });
+        //
+        // var applyTaskLocally = function (task) {
+        //     setSelectedProject(function (currentProject) {
+        //         if (!currentProject || currentProject.id !== projectId) {
+        //             return currentProject;
+        //         }
+        //
+        //         return window.BoardSync.applyBoardEvent(currentProject, {
+        //             type: 'TaskMoved',
+        //             projectId: projectId,
+        //             payload: { task: task },
+        //         }) || currentProject;
+        //     });
+        // };
+        //
+        // if (previousTask) {
+        //     applyTaskLocally({ ...previousTask, column_id: newColumnId });
+        // }
+        //
+        // var rollback = function () {
+        //     if (previousTask) {
+        //         applyTaskLocally(previousTask);
+        //     } else {
+        //         fetchProjectDetails(projectId);
+        //     }
+        // };
 
         apiFetch(
             `/tasks/${taskId}/status`,
@@ -728,16 +729,18 @@ function ProjectsView(props) {
                     );
                 }
 
-                if (!previousTask) {
-                    return fetchProjectDetails(projectId);
-                }
-
-                if (result.data && result.data.id === taskId && result.data.column_id) {
-                    applyTaskLocally(result.data);
-                }
+                return fetchProjectDetails(projectId);
+                // TODO: Re-enable BoardSync local update when WebSocket board sync is migrated to the Java backend
+                // if (!previousTask) {
+                //     return fetchProjectDetails(projectId);
+                // }
+                //
+                // if (result.data && result.data.id === taskId && result.data.column_id) {
+                //     applyTaskLocally(result.data);
+                // }
             })
             .catch(function (err) {
-                rollback();
+                // rollback();
                 setError(err.message);
             });
     }
@@ -970,19 +973,66 @@ function ProjectsView(props) {
             });
     }
 
+    function requestDeleteColumn(columnId, cascade) {
+        var path = cascade
+            ? `/columns/${columnId}?cascade=true`
+            : `/columns/${columnId}`;
+
+        return apiFetch(path, {
+            method: 'DELETE',
+        });
+    }
+
+    function parseDeleteColumnError(res) {
+        return res.json().catch(function () {
+            return {};
+        }).then(function (data) {
+            throw new Error(data.error || 'Impossible de supprimer la colonne');
+        });
+    }
+
     function handleDeleteColumn(columnId) {
         setError(null);
 
-        apiFetch(`/columns/${columnId}`, {
-            method: 'DELETE',
-        })
+        var columns = (selectedProject && selectedProject.columns) || [];
+        var column = columns.find(function (c) { return c.id === columnId; });
+        var taskCount = column && Array.isArray(column.tasks) ? column.tasks.length : 0;
+        var cascade = false;
+
+        if (columns.length > 1 && taskCount > 0) {
+            var confirmMessage = taskCount === 1
+                ? `La colonne « ${column.name} » contient 1 tâche. Voulez-vous supprimer cette colonne ainsi que cette tâche ?`
+                : `La colonne « ${column.name} » contient ${taskCount} tâches. Voulez-vous supprimer cette colonne ainsi que toutes ses tâches ?`;
+
+            if (!window.confirm(confirmMessage)) {
+                return;
+            }
+
+            cascade = true;
+        }
+
+        requestDeleteColumn(columnId, cascade)
             .then(function (res) {
-                if (!res.ok) {
-                    return res.json().catch(function () {
-                        return {};
-                    }).then(function (data) {
-                        throw new Error(data.error || 'Impossible de supprimer la colonne');
+                if (!res.ok && res.status === 409 && !cascade) {
+                    var confirmedCascade = window.confirm(
+                        'Cette colonne contient des tâches. Voulez-vous la supprimer ainsi que toutes ses tâches ?',
+                    );
+
+                    if (!confirmedCascade) {
+                        return fetchProjectDetails(selectedProjectId);
+                    }
+
+                    return requestDeleteColumn(columnId, true).then(function (retryRes) {
+                        if (!retryRes.ok) {
+                            return parseDeleteColumnError(retryRes);
+                        }
+
+                        return fetchProjectDetails(selectedProjectId);
                     });
+                }
+
+                if (!res.ok) {
+                    return parseDeleteColumnError(res);
                 }
 
                 return fetchProjectDetails(selectedProjectId);
