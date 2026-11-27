@@ -1,12 +1,16 @@
 package com.kanban.kanban_api.exception;
 
+import com.kanban.kanban_api.model.dto.UpdateTaskRequest;
+import com.kanban.kanban_api.model.enums.TaskPriority;
+import tools.jackson.databind.exc.InvalidFormatException;
+import tools.jackson.databind.exc.UnrecognizedPropertyException;
+
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-
 import java.util.UUID;
 
 import org.slf4j.Logger;
@@ -66,7 +70,7 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         ProblemDetail problem = buildProblemDetail(
                 HttpStatus.BAD_REQUEST,
                 "Malformed request",
-                "Request body is missing or malformed"
+                resolveMessageNotReadableDetail(ex)
         );
         return ResponseEntity.status(HttpStatus.BAD_REQUEST).headers(headers).body(problem);
     }
@@ -108,6 +112,12 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     @ExceptionHandler(TaskNotFoundException.class)
     public ProblemDetail handleTaskNotFound(TaskNotFoundException ex) {
         String detail = Objects.requireNonNullElse(ex.getMessage(), TaskNotFoundException.DEFAULT_MESSAGE);
+        return buildProblemDetail(HttpStatus.NOT_FOUND, "Not found", detail);
+    }
+
+    @ExceptionHandler(ColumnNotFoundException.class)
+    public ProblemDetail handleColumnNotFound(ColumnNotFoundException ex) {
+        String detail = Objects.requireNonNullElse(ex.getMessage(), ColumnNotFoundException.DEFAULT_MESSAGE);
         return buildProblemDetail(HttpStatus.NOT_FOUND, "Not found", detail);
     }
 
@@ -156,6 +166,36 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
             }
         }
         return "Request validation failed";
+    }
+
+    private String resolveMessageNotReadableDetail(HttpMessageNotReadableException ex) {
+        for (Throwable cause = ex.getCause(); cause != null; cause = cause.getCause()) {
+            if (cause instanceof InvalidTaskException invalidTask && invalidTask.getMessage() != null) {
+                return invalidTask.getMessage();
+            }
+            if (cause instanceof UnrecognizedPropertyException unrecognized
+                    && UpdateTaskRequest.class.equals(unrecognized.getReferringClass())) {
+                return "Only title, description, priority, due_date, and assigned_to can be updated";
+            }
+            if (cause instanceof InvalidFormatException invalidFormat) {
+                Class<?> targetType = invalidFormat.getTargetType();
+                if (TaskPriority.class.equals(targetType)) {
+                    return "Priority must be one of: LOW, MEDIUM, HIGH, URGENT";
+                }
+                if (Instant.class.equals(targetType)) {
+                    return "Due date must be a valid ISO date string";
+                }
+                if (UUID.class.equals(targetType)) {
+                    boolean isAssigneeField = invalidFormat.getPath().stream()
+                            .map(ref -> ref.getPropertyName())
+                            .anyMatch(name -> "assignedTo".equals(name) || "assigned_to".equals(name));
+                    if (isAssigneeField) {
+                        return "Assigned user ID must be a valid UUID";
+                    }
+                }
+            }
+        }
+        return "Request body is missing or malformed";
     }
 
     private ProblemDetail buildProblemDetail(HttpStatus status, String title, String detail) {

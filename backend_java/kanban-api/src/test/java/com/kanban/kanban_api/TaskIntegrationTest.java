@@ -31,6 +31,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.hasSize;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -258,6 +259,274 @@ class TaskIntegrationTest {
                 .andExpect(jsonPath("$.tasks").doesNotExist())
                 .andExpect(jsonPath("$.columns[0].tasks", hasSize(0)))
                 .andExpect(jsonPath("$.columns[1].tasks", hasSize(0)));
+    }
+
+    @Test
+    void updateTaskAndStatusLifecycleShouldWorkWithPermissionsPartialPatchesAndValidation() throws Exception {
+        Cookie ownerCookie = registerAndLogin("owner-update@example.com", "LongPassword1234!");
+        Cookie editorCookie = registerAndLogin("editor-update@example.com", "LongPassword1234!");
+        Cookie outsiderCookie = registerAndLogin("outsider-update@example.com", "LongPassword1234!");
+
+        var owner = userRepository.findByEmail("owner-update@example.com").orElseThrow();
+        var editor = userRepository.findByEmail("editor-update@example.com").orElseThrow();
+        var outsider = userRepository.findByEmail("outsider-update@example.com").orElseThrow();
+
+        UUID ownerProjectId = createProject(ownerCookie, "Update Board");
+        UUID outsiderProjectId = createProject(outsiderCookie, "Foreign Board");
+
+        List<BoardColumn> ownerColumns = boardColumnRepository.findByProjectIdOrderByOrderIndexAsc(ownerProjectId);
+        List<BoardColumn> outsiderColumns = boardColumnRepository.findByProjectIdOrderByOrderIndexAsc(outsiderProjectId);
+        BoardColumn todoCol = ownerColumns.get(0);
+        BoardColumn inProgressCol = ownerColumns.get(1);
+        BoardColumn doneCol = ownerColumns.get(2);
+
+        Project persistedProject = projectRepository.findById(ownerProjectId).orElseThrow();
+        projectMemberRepository.save(new ProjectMember(persistedProject, editor, ProjectRole.EDITOR));
+
+        MvcResult createdResult = mockMvc.perform(post("/api/projects/{projectId}/tasks", ownerProjectId)
+                        .cookie(ownerCookie)
+                        .header("Sec-Fetch-Site", "same-origin")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "title": "Initial task",
+                                  "description": "Initial description"
+                                }
+                                """))
+                .andExpect(status().isCreated())
+                .andReturn();
+        UUID taskId = UUID.fromString(JsonPath.read(createdResult.getResponse().getContentAsString(), "$.id"));
+
+        // 1. Owner updates title and description
+        mockMvc.perform(patch("/api/tasks/{id}", taskId)
+                        .cookie(ownerCookie)
+                        .header("Sec-Fetch-Site", "same-origin")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "title": "  Edited title  ",
+                                  "description": "  Edited description  "
+                                }
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(taskId.toString()))
+                .andExpect(jsonPath("$.title").value("Edited title"))
+                .andExpect(jsonPath("$.description").value("Edited description"))
+                .andExpect(jsonPath("$.priority").value("MEDIUM"))
+                .andExpect(jsonPath("$.column_id").value(todoCol.getId().toString()));
+
+        // 2. Editor updates priority, due_date, and assigned_to via snake_case without changing title/description
+        Instant futureDate = Instant.now().plus(4, ChronoUnit.DAYS).truncatedTo(ChronoUnit.SECONDS);
+        mockMvc.perform(patch("/api/tasks/{id}", taskId)
+                        .cookie(editorCookie)
+                        .header("Sec-Fetch-Site", "same-origin")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "priority": "URGENT",
+                                  "due_date": "%s",
+                                  "assigned_to": "%s"
+                                }
+                                """.formatted(futureDate, editor.getId())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.title").value("Edited title"))
+                .andExpect(jsonPath("$.description").value("Edited description"))
+                .andExpect(jsonPath("$.priority").value("URGENT"))
+                .andExpect(jsonPath("$.due_date").value(futureDate.toString()))
+                .andExpect(jsonPath("$.assigned_to").value(editor.getId().toString()));
+
+        // 3. Partial update preserves an existing overdue due_date in DB
+        Instant overdueDate = Instant.now().minus(2, ChronoUnit.DAYS).truncatedTo(ChronoUnit.SECONDS);
+        var overdueTask = taskRepository.findById(taskId).orElseThrow();
+        overdueTask.setDueDate(overdueDate);
+        taskRepository.saveAndFlush(overdueTask);
+
+        mockMvc.perform(patch("/api/tasks/{id}", taskId)
+                        .cookie(ownerCookie)
+                        .header("Sec-Fetch-Site", "same-origin")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "title": "Updated while overdue"
+                                }
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.title").value("Updated while overdue"))
+                .andExpect(jsonPath("$.due_date").value(overdueDate.toString()))
+                .andExpect(jsonPath("$.assigned_to").value(editor.getId().toString()));
+
+        // 4. Explicit null clears description, dueDate, and assignedTo
+        mockMvc.perform(patch("/api/tasks/{id}", taskId)
+                        .cookie(ownerCookie)
+                        .header("Sec-Fetch-Site", "same-origin")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "description": null,
+                                  "dueDate": null,
+                                  "assignedTo": null
+                                }
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.title").value("Updated while overdue"))
+                .andExpect(jsonPath("$.description").doesNotExist())
+                .andExpect(jsonPath("$.due_date").doesNotExist())
+                .andExpect(jsonPath("$.assigned_to").doesNotExist());
+
+        var clearedInDb = taskRepository.findById(taskId).orElseThrow();
+        assertThat(clearedInDb.getDescription()).isNull();
+        assertThat(clearedInDb.getDueDate()).isNull();
+        assertThat(clearedInDb.getAssignedTo()).isNull();
+
+        // 5. PATCH /api/tasks/{id} validation & permission checks
+        mockMvc.perform(patch("/api/tasks/{id}", taskId)
+                        .cookie(ownerCookie)
+                        .header("Sec-Fetch-Site", "same-origin")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value("Only title, description, priority, due_date, and assigned_to can be updated"));
+
+        mockMvc.perform(patch("/api/tasks/{id}", taskId)
+                        .cookie(ownerCookie)
+                        .header("Sec-Fetch-Site", "same-origin")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "title": "Valid",
+                                  "columnId": "%s"
+                                }
+                                """.formatted(inProgressCol.getId())))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value("Only title, description, priority, due_date, and assigned_to can be updated"));
+
+        mockMvc.perform(patch("/api/tasks/{id}", taskId)
+                        .cookie(ownerCookie)
+                        .header("Sec-Fetch-Site", "same-origin")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "title": "   "
+                                }
+                                """))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value("Task title is required and must be non-empty"));
+
+        mockMvc.perform(patch("/api/tasks/{id}", taskId)
+                        .cookie(ownerCookie)
+                        .header("Sec-Fetch-Site", "same-origin")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "assignedTo": "%s"
+                                }
+                                """.formatted(outsider.getId())))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value("Assigned user is not a member of this project"));
+
+        mockMvc.perform(patch("/api/tasks/{id}", taskId)
+                        .cookie(outsiderCookie)
+                        .header("Sec-Fetch-Site", "same-origin")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "title": "Outsider edit"
+                                }
+                                """))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.error").value("Task not found"));
+
+        // 6. Editor moves task to In Progress, then owner moves it to Done (using column_id alias)
+        mockMvc.perform(patch("/api/tasks/{id}/status", taskId)
+                        .cookie(editorCookie)
+                        .header("Sec-Fetch-Site", "same-origin")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "columnId": "%s"
+                                }
+                                """.formatted(inProgressCol.getId())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(taskId.toString()))
+                .andExpect(jsonPath("$.column_id").value(inProgressCol.getId().toString()));
+
+        mockMvc.perform(patch("/api/tasks/{id}/status", taskId)
+                        .cookie(ownerCookie)
+                        .header("Sec-Fetch-Site", "same-origin")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "column_id": "%s"
+                                }
+                                """.formatted(doneCol.getId())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.column_id").value(doneCol.getId().toString()));
+
+        mockMvc.perform(get("/api/projects/{id}", ownerProjectId).cookie(ownerCookie))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.columns[0].tasks", hasSize(0)))
+                .andExpect(jsonPath("$.columns[1].tasks", hasSize(0)))
+                .andExpect(jsonPath("$.columns[2].tasks", hasSize(1)))
+                .andExpect(jsonPath("$.columns[2].tasks[0].id").value(taskId.toString()));
+
+        // 7. PATCH /api/tasks/{id}/status validation & permission checks
+        mockMvc.perform(patch("/api/tasks/{id}/status", taskId)
+                        .cookie(ownerCookie)
+                        .header("Sec-Fetch-Site", "same-origin")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value("Column ID is required"));
+
+        mockMvc.perform(patch("/api/tasks/{id}/status", taskId)
+                        .cookie(ownerCookie)
+                        .header("Sec-Fetch-Site", "same-origin")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "columnId": "not-a-uuid"
+                                }
+                                """))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value("Column ID must be a valid UUID"));
+
+        mockMvc.perform(patch("/api/tasks/{id}/status", taskId)
+                        .cookie(ownerCookie)
+                        .header("Sec-Fetch-Site", "same-origin")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "columnId": "%s"
+                                }
+                                """.formatted(UUID.randomUUID())))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.error").value("Target column not found"));
+
+        mockMvc.perform(patch("/api/tasks/{id}/status", taskId)
+                        .cookie(ownerCookie)
+                        .header("Sec-Fetch-Site", "same-origin")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "columnId": "%s"
+                                }
+                                """.formatted(outsiderColumns.getFirst().getId())))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value("Target column does not belong to the same project"));
+
+        mockMvc.perform(patch("/api/tasks/{id}/status", taskId)
+                        .cookie(outsiderCookie)
+                        .header("Sec-Fetch-Site", "same-origin")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "columnId": "%s"
+                                }
+                                """.formatted(todoCol.getId())))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.error").value("Task not found"));
+
+        assertThat(taskRepository.findById(taskId).orElseThrow().getColumn().getId()).isEqualTo(doneCol.getId());
     }
 
     private UUID createProject(Cookie cookie, String name) throws Exception {

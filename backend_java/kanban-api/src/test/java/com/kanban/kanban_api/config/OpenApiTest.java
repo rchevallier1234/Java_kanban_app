@@ -89,9 +89,19 @@ class OpenApiTest {
                 .andExpect(jsonPath("$.paths['/api/projects'].post").exists())
                 .andExpect(jsonPath("$.paths['/api/projects/{id}'].get").exists())
                 .andExpect(jsonPath("$.paths['/api/projects/{projectId}/tasks'].post").exists())
+                .andExpect(jsonPath("$.paths['/api/tasks/{id}'].patch").exists())
                 .andExpect(jsonPath("$.paths['/api/tasks/{id}'].delete").exists())
-                .andExpect(jsonPath("$.paths['/api/tasks/{id}'].patch").doesNotExist())
-                .andExpect(jsonPath("$.paths['/api/tasks/{id}/status']").doesNotExist());
+                .andExpect(jsonPath("$.paths['/api/tasks/{id}/status'].patch").exists())
+                .andExpect(jsonPath("$.components.schemas.UpdateTaskRequest.properties.title.maxLength").value(255))
+                .andExpect(jsonPath("$.components.schemas.UpdateTaskRequest.properties.description.maxLength").value(2000))
+                .andExpect(jsonPath("$.components.schemas.UpdateTaskRequest.properties.priority").exists())
+                .andExpect(jsonPath("$.components.schemas.UpdateTaskRequest.properties.dueDate.format").value("date-time"))
+                .andExpect(jsonPath("$.components.schemas.UpdateTaskRequest.properties.assignedTo.format").value("uuid"))
+                .andExpect(jsonPath("$.components.schemas.UpdateTaskRequest.properties.titlePresent").doesNotExist())
+                .andExpect(jsonPath("$.components.schemas.UpdateTaskRequest.properties.unknownFields").doesNotExist())
+                .andExpect(jsonPath("$.components.schemas.UpdateTaskRequest.properties.atLeastOneFieldPresent").doesNotExist())
+                .andExpect(jsonPath("$.components.schemas.UpdateTaskRequest.properties.titleValidWhenPresent").doesNotExist())
+                .andExpect(jsonPath("$.components.schemas.UpdateTaskStatusRequest.properties.columnId").exists());
     }
 
     @Test

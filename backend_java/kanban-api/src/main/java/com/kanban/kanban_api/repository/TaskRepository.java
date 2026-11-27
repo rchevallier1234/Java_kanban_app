@@ -14,6 +14,7 @@ import java.util.UUID;
 
 public interface TaskRepository extends JpaRepository<Task, UUID> {
 
+    @EntityGraph(attributePaths = {"column", "project", "project.owner", "assignedTo"})
     @Query("""
             SELECT t FROM Task t
             JOIN t.project p

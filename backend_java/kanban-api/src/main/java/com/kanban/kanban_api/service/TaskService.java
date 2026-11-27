@@ -1,11 +1,14 @@
 package com.kanban.kanban_api.service;
 
+import com.kanban.kanban_api.exception.ColumnNotFoundException;
 import com.kanban.kanban_api.exception.InvalidTaskException;
 import com.kanban.kanban_api.exception.ProjectNotFoundException;
 import com.kanban.kanban_api.exception.TaskNotFoundException;
 import com.kanban.kanban_api.mapper.TaskMapper;
 import com.kanban.kanban_api.model.dto.CreateTaskRequest;
 import com.kanban.kanban_api.model.dto.TaskResponse;
+import com.kanban.kanban_api.model.dto.UpdateTaskRequest;
+import com.kanban.kanban_api.model.dto.UpdateTaskStatusRequest;
 import com.kanban.kanban_api.model.entity.BoardColumn;
 import com.kanban.kanban_api.model.entity.Project;
 import com.kanban.kanban_api.model.entity.Task;
@@ -28,10 +31,15 @@ import java.time.ZoneOffset;
 import java.time.format.DateTimeParseException;
 import java.util.List;
 import java.util.Locale;
+import java.util.Objects;
 import java.util.UUID;
 
 @Service
 public class TaskService {
+
+    private static final int MAX_DESCRIPTION_LENGTH = 2000;
+    private static final String ALLOWED_UPDATE_FIELDS_MESSAGE =
+            "Only title, description, priority, due_date, and assigned_to can be updated";
 
     private static final Logger log = LoggerFactory.getLogger(TaskService.class);
 
@@ -84,6 +92,68 @@ public class TaskService {
     }
 
     @Transactional
+    public TaskResponse updateTask(UUID userId, UUID taskId, UpdateTaskRequest request) {
+        validateUpdateRequest(request);
+
+        Task task = taskRepository.findByIdAccessibleByUserId(taskId, userId)
+                .orElseThrow(TaskNotFoundException::new);
+
+        TaskPriority priority = request.priority().isPresent()
+                ? Objects.requireNonNullElse(request.priority().get(), TaskPriority.MEDIUM)
+                : null;
+        Instant dueDate = request.dueDate().isPresent()
+                ? validateDueDate(request.dueDate().get())
+                : null;
+        User assignee = request.assignedTo().isPresent()
+                ? resolveAssignee(request.assignedTo().get(), task.getProject())
+                : null;
+
+        if (request.title().isPresent()) {
+            task.setTitle(request.title().get());
+        }
+        if (request.description().isPresent()) {
+            task.setDescription(request.description().get());
+        }
+        if (request.priority().isPresent()) {
+            task.setPriority(priority);
+        }
+        if (request.dueDate().isPresent()) {
+            task.setDueDate(dueDate);
+        }
+        if (request.assignedTo().isPresent()) {
+            task.setAssignedTo(assignee);
+        }
+
+        Task updatedTask = taskRepository.saveAndFlush(task);
+        log.info("Task updated: taskId={}, userId={}", taskId, userId);
+        return taskMapper.toResponse(updatedTask);
+    }
+
+    @Transactional
+    public TaskResponse updateTaskStatus(UUID userId, UUID taskId, UpdateTaskStatusRequest request) {
+        UUID targetColumnId = parseRequiredUuid(
+                request != null ? request.columnId() : null,
+                "Column ID is required",
+                "Column ID must be a valid UUID"
+        );
+
+        Task task = taskRepository.findByIdAccessibleByUserId(taskId, userId)
+                .orElseThrow(TaskNotFoundException::new);
+
+        BoardColumn targetColumn = boardColumnRepository.findById(targetColumnId)
+                .orElseThrow(() -> new ColumnNotFoundException("Target column not found"));
+
+        if (!targetColumn.getProject().getId().equals(task.getProject().getId())) {
+            throw new InvalidTaskException("Target column does not belong to the same project");
+        }
+
+        task.setColumn(targetColumn);
+        Task updatedTask = taskRepository.saveAndFlush(task);
+        log.info("Task status updated: taskId={}, columnId={}, userId={}", taskId, targetColumnId, userId);
+        return taskMapper.toResponse(updatedTask);
+    }
+
+    @Transactional
     public void deleteTask(UUID userId, UUID taskId) {
         Task task = taskRepository.findByIdAccessibleByUserId(taskId, userId)
                 .orElseThrow(TaskNotFoundException::new);
@@ -118,10 +188,17 @@ public class TaskService {
         if (parsed == null) {
             throw new InvalidTaskException("Due date must be a valid ISO date string");
         }
-        if (parsed.isBefore(Instant.now())) {
+        return validateDueDate(parsed);
+    }
+
+    private Instant validateDueDate(Instant dueDate) {
+        if (dueDate == null) {
+            return null;
+        }
+        if (dueDate.isBefore(Instant.now())) {
             throw new InvalidTaskException("Due date cannot be in the past");
         }
-        return parsed;
+        return dueDate;
     }
 
     private Instant tryParseIsoInstant(String value) {
@@ -144,6 +221,10 @@ public class TaskService {
 
     private User resolveAssignee(String rawAssignedTo, Project project) {
         UUID assigneeId = parseOptionalUuid(rawAssignedTo, "Assigned user ID must be a valid UUID");
+        return resolveAssignee(assigneeId, project);
+    }
+
+    private User resolveAssignee(UUID assigneeId, Project project) {
         if (assigneeId == null) {
             return null;
         }
@@ -175,6 +256,40 @@ public class TaskService {
                 .filter(column -> column.getId().equals(requestedColumnId))
                 .findFirst()
                 .orElseThrow(() -> new InvalidTaskException("Specified column does not belong to this project"));
+    }
+
+    private void validateUpdateRequest(UpdateTaskRequest request) {
+        if (request == null || !request.isAtLeastOneFieldPresent()) {
+            throw new InvalidTaskException(ALLOWED_UPDATE_FIELDS_MESSAGE);
+        }
+
+        if (request.title().isPresent()) {
+            String title = request.title().get();
+            if (title == null || title.isBlank()) {
+                throw new InvalidTaskException("Task title is required and must be non-empty");
+            }
+            if (title.length() > Task.MAX_TITLE_LENGTH) {
+                throw new InvalidTaskException("Task title must not exceed 255 characters");
+            }
+        }
+
+        if (request.description().isPresent()) {
+            String description = request.description().get();
+            if (description != null && description.length() > MAX_DESCRIPTION_LENGTH) {
+                throw new InvalidTaskException("Task description must not exceed 2000 characters");
+            }
+        }
+    }
+
+    private UUID parseRequiredUuid(String rawValue, String requiredMessage, String formatMessage) {
+        if (rawValue == null || rawValue.isBlank()) {
+            throw new InvalidTaskException(requiredMessage);
+        }
+        try {
+            return UUID.fromString(rawValue.trim());
+        } catch (IllegalArgumentException ex) {
+            throw new InvalidTaskException(formatMessage);
+        }
     }
 
     private UUID parseOptionalUuid(String rawValue, String errorMessage) {
