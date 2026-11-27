@@ -1,14 +1,14 @@
 package com.kanban.kanban_api.mapper;
 
+import com.kanban.kanban_api.model.dto.ColumnResponse;
 import com.kanban.kanban_api.model.dto.ProjectDetailsResponse;
-import com.kanban.kanban_api.model.dto.ProjectDetailsResponse.ColumnResponse;
-import com.kanban.kanban_api.model.dto.ProjectDetailsResponse.ProjectMemberResponse;
-import com.kanban.kanban_api.model.dto.ProjectDetailsResponse.TaskResponse;
+import com.kanban.kanban_api.model.dto.ProjectMemberResponse;
 import com.kanban.kanban_api.model.dto.ProjectSummaryResponse;
+import com.kanban.kanban_api.model.dto.TaskResponse;
 import com.kanban.kanban_api.model.entity.BoardColumn;
 import com.kanban.kanban_api.model.entity.Project;
 import com.kanban.kanban_api.model.entity.ProjectMember;
-import com.kanban.kanban_api.model.entity.ProjectRole;
+import com.kanban.kanban_api.model.enums.ProjectRole;
 import com.kanban.kanban_api.model.entity.Task;
 import com.kanban.kanban_api.model.entity.User;
 import org.springframework.stereotype.Component;
@@ -22,6 +22,12 @@ import java.util.UUID;
 @Component
 public class ProjectMapper {
 
+    private final TaskMapper taskMapper;
+
+    public ProjectMapper(TaskMapper taskMapper) {
+        this.taskMapper = taskMapper;
+    }
+
     public ProjectSummaryResponse toSummaryResponse(Project project, ProjectRole currentUserRole) {
         return new ProjectSummaryResponse(
                 project.getId(),
@@ -30,7 +36,7 @@ public class ProjectMapper {
                 project.getOwner().getId(),
                 project.getCreatedAt(),
                 project.getUpdatedAt(),
-                currentUserRole.name()
+                currentUserRole
         );
     }
 
@@ -41,12 +47,9 @@ public class ProjectMapper {
             List<Task> tasks,
             List<ProjectMember> members
     ) {
-        List<TaskResponse> taskResponses = tasks.stream()
-                .map(task -> toTaskResponse(task, project.getId()))
-                .toList();
-
         Map<UUID, List<TaskResponse>> tasksByColumn = new LinkedHashMap<>();
-        for (TaskResponse taskResponse : taskResponses) {
+        for (Task task : tasks) {
+            TaskResponse taskResponse = taskMapper.toResponse(task, project.getId());
             tasksByColumn.computeIfAbsent(taskResponse.columnId(), _ -> new ArrayList<>())
                     .add(taskResponse);
         }
@@ -71,25 +74,9 @@ public class ProjectMapper {
                 project.getOwner().getId(),
                 project.getCreatedAt(),
                 project.getUpdatedAt(),
-                currentUserRole.name(),
+                currentUserRole,
                 columnResponses,
-                taskResponses,
                 memberResponses
-        );
-    }
-
-    private TaskResponse toTaskResponse(Task task, UUID projectId) {
-        return new TaskResponse(
-                task.getId(),
-                task.getColumn().getId(),
-                projectId,
-                task.getTitle(),
-                task.getDescription(),
-                task.getPriority().name(),
-                task.getDueDate(),
-                task.getAssignedTo() != null ? task.getAssignedTo().getId() : null,
-                task.getCreatedAt(),
-                task.getUpdatedAt()
         );
     }
 
@@ -100,7 +87,7 @@ public class ProjectMapper {
                 owner.getId(),
                 owner.getEmail(),
                 owner.getDisplayName(),
-                ProjectRole.OWNER.name(),
+                ProjectRole.OWNER,
                 project.getCreatedAt()
         ));
 
@@ -110,7 +97,7 @@ public class ProjectMapper {
                     memberUser.getId(),
                     memberUser.getEmail(),
                     memberUser.getDisplayName(),
-                    member.getRole().name(),
+                    member.getRole(),
                     member.getJoinedAt()
             ));
         }

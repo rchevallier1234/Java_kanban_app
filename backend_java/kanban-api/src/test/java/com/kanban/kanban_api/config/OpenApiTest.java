@@ -3,11 +3,13 @@ package com.kanban.kanban_api.config;
 import com.kanban.kanban_api.controller.AuthController;
 import com.kanban.kanban_api.controller.ProfileController;
 import com.kanban.kanban_api.controller.ProjectController;
+import com.kanban.kanban_api.controller.TaskController;
 import com.kanban.kanban_api.exception.GlobalExceptionHandler;
 import com.kanban.kanban_api.repository.UserRepository;
 import com.kanban.kanban_api.service.AuthService;
 import com.kanban.kanban_api.service.ProfileService;
 import com.kanban.kanban_api.service.ProjectService;
+import com.kanban.kanban_api.service.TaskService;
 import com.kanban.kanban_api.service.TokenService;
 import org.junit.jupiter.api.Test;
 import org.springdoc.core.configuration.SpringDocConfiguration;
@@ -27,7 +29,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-@WebMvcTest({AuthController.class, ProfileController.class, ProjectController.class})
+@WebMvcTest({AuthController.class, ProfileController.class, ProjectController.class, TaskController.class})
 @Import({SecurityConfig.class, OpenApiConfig.class, GlobalExceptionHandler.class})
 @ImportAutoConfiguration({
         SpringDocConfiguration.class,
@@ -50,6 +52,9 @@ class OpenApiTest {
 
     @MockitoBean
     private ProjectService projectService;
+
+    @MockitoBean
+    private TaskService taskService;
 
     @MockitoBean
     private TokenService tokenService;
@@ -82,7 +87,21 @@ class OpenApiTest {
                 .andExpect(jsonPath("$.paths['/api/profile/export'].get").exists())
                 .andExpect(jsonPath("$.paths['/api/projects'].get").exists())
                 .andExpect(jsonPath("$.paths['/api/projects'].post").exists())
-                .andExpect(jsonPath("$.paths['/api/projects/{id}'].get").exists());
+                .andExpect(jsonPath("$.paths['/api/projects/{id}'].get").exists())
+                .andExpect(jsonPath("$.paths['/api/projects/{projectId}/tasks'].post").exists())
+                .andExpect(jsonPath("$.paths['/api/tasks/{id}'].patch").exists())
+                .andExpect(jsonPath("$.paths['/api/tasks/{id}'].delete").exists())
+                .andExpect(jsonPath("$.paths['/api/tasks/{id}/status'].patch").exists())
+                .andExpect(jsonPath("$.components.schemas.UpdateTaskRequest.properties.title.maxLength").value(255))
+                .andExpect(jsonPath("$.components.schemas.UpdateTaskRequest.properties.description.maxLength").value(2000))
+                .andExpect(jsonPath("$.components.schemas.UpdateTaskRequest.properties.priority").exists())
+                .andExpect(jsonPath("$.components.schemas.UpdateTaskRequest.properties.dueDate.format").value("date-time"))
+                .andExpect(jsonPath("$.components.schemas.UpdateTaskRequest.properties.assignedTo.format").value("uuid"))
+                .andExpect(jsonPath("$.components.schemas.UpdateTaskRequest.properties.titlePresent").doesNotExist())
+                .andExpect(jsonPath("$.components.schemas.UpdateTaskRequest.properties.unknownFields").doesNotExist())
+                .andExpect(jsonPath("$.components.schemas.UpdateTaskRequest.properties.atLeastOneFieldPresent").doesNotExist())
+                .andExpect(jsonPath("$.components.schemas.UpdateTaskRequest.properties.titleValidWhenPresent").doesNotExist())
+                .andExpect(jsonPath("$.components.schemas.UpdateTaskStatusRequest.properties.columnId").exists());
     }
 
     @Test

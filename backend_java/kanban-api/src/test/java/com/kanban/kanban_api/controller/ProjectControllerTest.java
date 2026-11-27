@@ -4,9 +4,14 @@ import com.kanban.kanban_api.config.SecurityConfig;
 import com.kanban.kanban_api.exception.GlobalExceptionHandler;
 import com.kanban.kanban_api.exception.InvalidFilterException;
 import com.kanban.kanban_api.exception.ProjectNotFoundException;
+import com.kanban.kanban_api.model.dto.ColumnResponse;
 import com.kanban.kanban_api.model.dto.CreateProjectRequest;
 import com.kanban.kanban_api.model.dto.ProjectDetailsResponse;
+import com.kanban.kanban_api.model.dto.ProjectMemberResponse;
 import com.kanban.kanban_api.model.dto.ProjectSummaryResponse;
+import com.kanban.kanban_api.model.dto.TaskResponse;
+import com.kanban.kanban_api.model.enums.ProjectRole;
+import com.kanban.kanban_api.model.enums.TaskPriority;
 import com.kanban.kanban_api.repository.UserRepository;
 import com.kanban.kanban_api.service.ProjectService;
 import com.kanban.kanban_api.service.TokenService;
@@ -80,7 +85,7 @@ class ProjectControllerTest {
                         userId,
                         now,
                         now,
-                        "OWNER"
+                        ProjectRole.OWNER
                 ));
 
         mockMvc.perform(post("/api/projects")
@@ -145,7 +150,7 @@ class ProjectControllerTest {
         Instant now = Instant.parse("2026-11-26T18:00:00Z");
         stubValidToken(userId);
         when(projectService.getProjects(userId)).thenReturn(List.of(
-                new ProjectSummaryResponse(projectId, "Board A", null, userId, now, now, "OWNER")
+                new ProjectSummaryResponse(projectId, "Board A", null, userId, now, now, ProjectRole.OWNER)
         ));
 
         mockMvc.perform(get("/api/projects")
@@ -165,18 +170,18 @@ class ProjectControllerTest {
         Instant now = Instant.parse("2026-11-26T18:00:00Z");
         stubValidToken(userId);
 
-        ProjectDetailsResponse.TaskResponse task = new ProjectDetailsResponse.TaskResponse(
-                taskId, colId, projectId, "Urgent Task", null, "URGENT", now, userId, now, now
+        TaskResponse task = new TaskResponse(
+                taskId, colId, projectId, "Urgent Task", null, TaskPriority.URGENT, now, userId, now, now
         );
-        ProjectDetailsResponse.ColumnResponse column = new ProjectDetailsResponse.ColumnResponse(
+        ColumnResponse column = new ColumnResponse(
                 colId, projectId, "To Do", 0, now, List.of(task)
         );
-        ProjectDetailsResponse.ProjectMemberResponse member = new ProjectDetailsResponse.ProjectMemberResponse(
-                userId, "alice@example.com", "Alice", "OWNER", now
+        ProjectMemberResponse member = new ProjectMemberResponse(
+                userId, "alice@example.com", "Alice", ProjectRole.OWNER, now
         );
         ProjectDetailsResponse details = new ProjectDetailsResponse(
-                projectId, "Board A", "Desc", userId, now, now, "OWNER",
-                List.of(column), List.of(task), List.of(member)
+                projectId, "Board A", "Desc", userId, now, now, ProjectRole.OWNER,
+                List.of(column), List.of(member)
         );
 
         when(projectService.getProjectById(userId, projectId, "URGENT", "2026-11-26"))
@@ -189,7 +194,8 @@ class ProjectControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.id").value(projectId.toString()))
                 .andExpect(jsonPath("$.columns[0].tasks[0].id").value(taskId.toString()))
-                .andExpect(jsonPath("$.tasks[0].priority").value("URGENT"))
+                .andExpect(jsonPath("$.columns[0].tasks[0].priority").value("URGENT"))
+                .andExpect(jsonPath("$.tasks").doesNotExist())
                 .andExpect(jsonPath("$.members[0].displayName").value("Alice"));
     }
 

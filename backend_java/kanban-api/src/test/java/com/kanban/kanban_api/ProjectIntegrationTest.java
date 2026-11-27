@@ -3,9 +3,9 @@ package com.kanban.kanban_api;
 import com.kanban.kanban_api.model.entity.BoardColumn;
 import com.kanban.kanban_api.model.entity.Project;
 import com.kanban.kanban_api.model.entity.ProjectMember;
-import com.kanban.kanban_api.model.entity.ProjectRole;
 import com.kanban.kanban_api.model.entity.Task;
-import com.kanban.kanban_api.model.entity.TaskPriority;
+import com.kanban.kanban_api.model.enums.ProjectRole;
+import com.kanban.kanban_api.model.enums.TaskPriority;
 import com.kanban.kanban_api.repository.BoardColumnRepository;
 import com.kanban.kanban_api.repository.ProjectMemberRepository;
 import com.kanban.kanban_api.repository.ProjectRepository;
@@ -136,7 +136,7 @@ class ProjectIntegrationTest {
                 .andExpect(jsonPath("$.columns", hasSize(3)))
                 .andExpect(jsonPath("$.columns[0].tasks", hasSize(1)))
                 .andExpect(jsonPath("$.columns[0].tasks[0].title").value("Urgent task"))
-                .andExpect(jsonPath("$.tasks", hasSize(1)))
+                .andExpect(jsonPath("$.tasks").doesNotExist())
                 .andExpect(jsonPath("$.members", hasSize(2)))
                 .andExpect(jsonPath("$.members[*].role", containsInAnyOrder("OWNER", "EDITOR")));
 
