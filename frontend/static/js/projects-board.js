@@ -973,19 +973,66 @@ function ProjectsView(props) {
             });
     }
 
+    function requestDeleteColumn(columnId, cascade) {
+        var path = cascade
+            ? `/columns/${columnId}?cascade=true`
+            : `/columns/${columnId}`;
+
+        return apiFetch(path, {
+            method: 'DELETE',
+        });
+    }
+
+    function parseDeleteColumnError(res) {
+        return res.json().catch(function () {
+            return {};
+        }).then(function (data) {
+            throw new Error(data.error || 'Impossible de supprimer la colonne');
+        });
+    }
+
     function handleDeleteColumn(columnId) {
         setError(null);
 
-        apiFetch(`/columns/${columnId}`, {
-            method: 'DELETE',
-        })
+        var columns = (selectedProject && selectedProject.columns) || [];
+        var column = columns.find(function (c) { return c.id === columnId; });
+        var taskCount = column && Array.isArray(column.tasks) ? column.tasks.length : 0;
+        var cascade = false;
+
+        if (columns.length > 1 && taskCount > 0) {
+            var confirmMessage = taskCount === 1
+                ? `La colonne « ${column.name} » contient 1 tâche. Voulez-vous supprimer cette colonne ainsi que cette tâche ?`
+                : `La colonne « ${column.name} » contient ${taskCount} tâches. Voulez-vous supprimer cette colonne ainsi que toutes ses tâches ?`;
+
+            if (!window.confirm(confirmMessage)) {
+                return;
+            }
+
+            cascade = true;
+        }
+
+        requestDeleteColumn(columnId, cascade)
             .then(function (res) {
-                if (!res.ok) {
-                    return res.json().catch(function () {
-                        return {};
-                    }).then(function (data) {
-                        throw new Error(data.error || 'Impossible de supprimer la colonne');
+                if (!res.ok && res.status === 409 && !cascade) {
+                    var confirmedCascade = window.confirm(
+                        'Cette colonne contient des tâches. Voulez-vous la supprimer ainsi que toutes ses tâches ?',
+                    );
+
+                    if (!confirmedCascade) {
+                        return fetchProjectDetails(selectedProjectId);
+                    }
+
+                    return requestDeleteColumn(columnId, true).then(function (retryRes) {
+                        if (!retryRes.ok) {
+                            return parseDeleteColumnError(retryRes);
+                        }
+
+                        return fetchProjectDetails(selectedProjectId);
                     });
+                }
+
+                if (!res.ok) {
+                    return parseDeleteColumnError(res);
                 }
 
                 return fetchProjectDetails(selectedProjectId);
