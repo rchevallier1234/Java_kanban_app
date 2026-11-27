@@ -1,5 +1,6 @@
 package com.kanban.kanban_api.model.entity;
 
+import com.kanban.kanban_api.model.enums.TaskPriority;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EntityListeners;
@@ -93,7 +94,7 @@ public class Task {
         this.column = Objects.requireNonNull(column, "column must not be null");
         this.project = Objects.requireNonNull(project, "project must not be null");
         this.title = normalizeTitle(title);
-        this.description = description;
+        this.description = normalizeDescription(description);
         this.priority = priority != null ? priority : TaskPriority.MEDIUM;
         this.dueDate = dueDate;
         this.assignedTo = assignedTo;
@@ -128,7 +129,7 @@ public class Task {
     }
 
     public void setDescription(String description) {
-        this.description = description;
+        this.description = normalizeDescription(description);
     }
 
     public TaskPriority getPriority() {
@@ -172,5 +173,13 @@ public class Task {
             throw new IllegalArgumentException("Task title must not exceed 255 characters");
         }
         return normalized;
+    }
+
+    private static String normalizeDescription(String description) {
+        if (description == null) {
+            return null;
+        }
+        String normalized = description.trim();
+        return normalized.isEmpty() ? null : normalized;
     }
 }

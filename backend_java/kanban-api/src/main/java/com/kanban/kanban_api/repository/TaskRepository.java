@@ -1,15 +1,29 @@
 package com.kanban.kanban_api.repository;
 
 import com.kanban.kanban_api.model.entity.Task;
-import com.kanban.kanban_api.model.entity.TaskPriority;
+import com.kanban.kanban_api.model.enums.TaskPriority;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 public interface TaskRepository extends JpaRepository<Task, UUID> {
+
+    @Query("""
+            SELECT t FROM Task t
+            JOIN t.project p
+            LEFT JOIN ProjectMember pm ON pm.project = p AND pm.user.id = :userId
+            WHERE t.id = :taskId AND (p.owner.id = :userId OR pm.user.id IS NOT NULL)
+            """)
+    Optional<Task> findByIdAccessibleByUserId(
+            @Param("taskId") UUID taskId,
+            @Param("userId") UUID userId
+    );
 
     @EntityGraph(attributePaths = {"column", "assignedTo"})
     List<Task> findByProjectIdOrderByCreatedAtAsc(UUID projectId);

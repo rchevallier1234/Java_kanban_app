@@ -7,4 +7,8 @@ public record ProfileExportResponse(
         Instant exportedAt,
         ProfileResponse.UserProfile profile,
         List<ProjectDetailsResponse> projects
-) {}
+) {
+    public ProfileExportResponse {
+        projects = projects == null ? List.of() : List.copyOf(projects);
+    }
+}

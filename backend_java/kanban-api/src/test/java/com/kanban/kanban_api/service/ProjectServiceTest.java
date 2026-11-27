@@ -4,16 +4,17 @@ import com.kanban.kanban_api.exception.InvalidFilterException;
 import com.kanban.kanban_api.exception.ProjectNotFoundException;
 import com.kanban.kanban_api.exception.UserNotFoundException;
 import com.kanban.kanban_api.mapper.ProjectMapper;
+import com.kanban.kanban_api.mapper.TaskMapper;
 import com.kanban.kanban_api.model.dto.CreateProjectRequest;
 import com.kanban.kanban_api.model.dto.ProjectDetailsResponse;
 import com.kanban.kanban_api.model.dto.ProjectSummaryResponse;
 import com.kanban.kanban_api.model.entity.BoardColumn;
 import com.kanban.kanban_api.model.entity.Project;
 import com.kanban.kanban_api.model.entity.ProjectMember;
-import com.kanban.kanban_api.model.entity.ProjectRole;
 import com.kanban.kanban_api.model.entity.Task;
-import com.kanban.kanban_api.model.entity.TaskPriority;
 import com.kanban.kanban_api.model.entity.User;
+import com.kanban.kanban_api.model.enums.ProjectRole;
+import com.kanban.kanban_api.model.enums.TaskPriority;
 import com.kanban.kanban_api.repository.BoardColumnRepository;
 import com.kanban.kanban_api.repository.ProjectMemberRepository;
 import com.kanban.kanban_api.repository.ProjectRepository;
@@ -65,7 +66,7 @@ class ProjectServiceTest {
                 taskRepository,
                 projectMemberRepository,
                 userRepository,
-                new ProjectMapper()
+                new ProjectMapper(new TaskMapper())
         );
     }
 
@@ -90,7 +91,7 @@ class ProjectServiceTest {
         assertThat(result.name()).isEqualTo("Roadmap 2026");
         assertThat(result.description()).isEqualTo("Q1 planning");
         assertThat(result.ownerId()).isEqualTo(userId);
-        assertThat(result.currentUserRole()).isEqualTo("OWNER");
+        assertThat(result.currentUserRole()).isEqualTo(ProjectRole.OWNER);
 
         ArgumentCaptor<List<BoardColumn>> columnsCaptor = ArgumentCaptor.forClass(List.class);
         verify(boardColumnRepository).saveAll(columnsCaptor.capture());
@@ -129,8 +130,8 @@ class ProjectServiceTest {
         List<ProjectSummaryResponse> result = projectService.getProjects(userId);
 
         assertThat(result).hasSize(2);
-        assertThat(result.get(0).currentUserRole()).isEqualTo("OWNER");
-        assertThat(result.get(1).currentUserRole()).isEqualTo("EDITOR");
+        assertThat(result.get(0).currentUserRole()).isEqualTo(ProjectRole.OWNER);
+        assertThat(result.get(1).currentUserRole()).isEqualTo(ProjectRole.EDITOR);
     }
 
     @Test
@@ -174,8 +175,8 @@ class ProjectServiceTest {
 
         ProjectDetailsResponse details = projectService.getProjectById(userId, projectId, "urgent", "2026-12-25");
 
-        assertThat(details.tasks()).hasSize(1);
-        assertThat(details.tasks().getFirst().title()).isEqualTo("Urgent Task");
+        assertThat(details.columns().getFirst().tasks()).hasSize(1);
+        assertThat(details.columns().getFirst().tasks().getFirst().title()).isEqualTo("Urgent Task");
     }
 
     @Test

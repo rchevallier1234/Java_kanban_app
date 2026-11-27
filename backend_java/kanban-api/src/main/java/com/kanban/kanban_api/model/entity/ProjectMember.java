@@ -1,5 +1,6 @@
 package com.kanban.kanban_api.model.entity;
 
+import com.kanban.kanban_api.model.enums.ProjectRole;
 import jakarta.persistence.Column;
 import jakarta.persistence.EmbeddedId;
 import jakarta.persistence.Entity;

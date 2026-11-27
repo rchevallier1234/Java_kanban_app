@@ -105,6 +105,18 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         return buildProblemDetail(HttpStatus.NOT_FOUND, "Not found", detail);
     }
 
+    @ExceptionHandler(TaskNotFoundException.class)
+    public ProblemDetail handleTaskNotFound(TaskNotFoundException ex) {
+        String detail = Objects.requireNonNullElse(ex.getMessage(), TaskNotFoundException.DEFAULT_MESSAGE);
+        return buildProblemDetail(HttpStatus.NOT_FOUND, "Not found", detail);
+    }
+
+    @ExceptionHandler(InvalidTaskException.class)
+    public ProblemDetail handleInvalidTask(InvalidTaskException ex) {
+        String detail = Objects.requireNonNullElse(ex.getMessage(), "Invalid task request");
+        return buildProblemDetail(HttpStatus.BAD_REQUEST, "Bad request", detail);
+    }
+
     @ExceptionHandler(InvalidFilterException.class)
     public ProblemDetail handleInvalidFilter(InvalidFilterException ex) {
         String detail = Objects.requireNonNullElse(ex.getMessage(), "Invalid filter parameter");
