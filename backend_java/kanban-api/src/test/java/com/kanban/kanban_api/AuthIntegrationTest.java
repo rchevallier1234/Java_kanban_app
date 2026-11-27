@@ -106,10 +106,46 @@ class AuthIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.userId").value(persistedUser.getId().toString()));
 
-        mockMvc.perform(post("/api/auth/logout").cookie(new Cookie("access_token", jwtToken)))
+        mockMvc.perform(post("/api/auth/logout")
+                        .cookie(new Cookie("access_token", jwtToken))
+                        .header("Sec-Fetch-Site", "same-origin"))
                 .andExpect(status().isNoContent())
                 .andExpect(header().string(HttpHeaders.SET_COOKIE, containsString("access_token=;")))
                 .andExpect(header().string(HttpHeaders.SET_COOKIE, containsString("Max-Age=0")));
+
+        // Logged-out JWT must be revoked server-side immediately (cookie and Bearer header)
+        assertThat(userRepository.findTokenVersionById(persistedUser.getId())).contains(1L);
+
+        mockMvc.perform(get("/api/auth/me").cookie(new Cookie("access_token", jwtToken)))
+                .andExpect(status().isUnauthorized());
+
+        mockMvc.perform(get("/api/auth/me").header(HttpHeaders.AUTHORIZATION, "Bearer " + jwtToken))
+                .andExpect(status().isUnauthorized());
+
+        // Subsequent login issues a new valid token; replaying the old revoked token to /logout must not revoke the new one
+        MvcResult reLoginResult = mockMvc.perform(post("/api/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "email": "alice@example.com",
+                                  "password": "LongPassword1234!"
+                                }
+                                """))
+                .andExpect(status().isOk())
+                .andReturn();
+
+        String refreshedSetCookie = reLoginResult.getResponse().getHeader(HttpHeaders.SET_COOKIE);
+        assertThat(refreshedSetCookie).isNotNull();
+        String newJwtToken = refreshedSetCookie.split(";", 2)[0].substring("access_token=".length());
+
+        mockMvc.perform(post("/api/auth/logout")
+                        .cookie(new Cookie("access_token", jwtToken))
+                        .header("Sec-Fetch-Site", "same-origin"))
+                .andExpect(status().isNoContent());
+
+        mockMvc.perform(get("/api/auth/me").cookie(new Cookie("access_token", newJwtToken)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.userId").value(persistedUser.getId().toString()));
 
         mockMvc.perform(post("/api/auth/login")
                         .contentType(MediaType.APPLICATION_JSON)

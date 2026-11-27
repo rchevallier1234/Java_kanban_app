@@ -22,6 +22,7 @@ import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
 import java.sql.SQLException;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -41,13 +42,22 @@ class ProfileServiceTest {
     @Mock
     private TokenService tokenService;
 
+    @Mock
+    private ProjectService projectService;
+
     private PasswordEncoder passwordEncoder;
     private ProfileService profileService;
 
     @BeforeEach
     void setUp() {
         passwordEncoder = new BCryptPasswordEncoder();
-        profileService = new ProfileService(userRepository, passwordEncoder, tokenService, new ProfileMapper());
+        profileService = new ProfileService(
+                userRepository,
+                passwordEncoder,
+                tokenService,
+                new ProfileMapper(),
+                projectService
+        );
     }
 
     @Test
@@ -231,6 +241,7 @@ class ProfileServiceTest {
         User user = new User(userId, "alice@example.com", "hashed");
         user.setDisplayName("Alice");
         when(userRepository.findById(userId)).thenReturn(Optional.of(user));
+        when(projectService.getProjectsWithDetails(userId)).thenReturn(List.of());
 
         ProfileExportResponse result = profileService.exportUserData(userId);
 

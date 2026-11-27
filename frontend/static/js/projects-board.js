@@ -102,39 +102,40 @@ function getAssigneeInitials(task, assigneeOptions) {
     return parts.slice(0, 2).map(function (part) { return part.charAt(0); }).join('').toUpperCase() || label.slice(0, 2).toUpperCase();
 }
 
-var boardSyncHandlers = {
-    onEvent: null,
-    onReconnect: null,
-};
-
-var getBoardSync = function () {
-    if (window.boardSync) {
-        return window.boardSync;
-    }
-
-    if (!window.BoardSync || !window.APP_CONFIG.WS_URL) {
-        return null;
-    }
-
-    window.boardSync = window.BoardSync.createBoardSync({
-        url: window.APP_CONFIG.WS_URL,
-        onEvent: function (frame) {
-            if (boardSyncHandlers.onEvent) {
-                boardSyncHandlers.onEvent(frame);
-            }
-        },
-        onReconnect: function (projectId) {
-            if (boardSyncHandlers.onReconnect) {
-                boardSyncHandlers.onReconnect(projectId);
-            }
-        },
-        onError: function (message) {
-            console.warn('Realtime sync error', message);
-        },
-    });
-
-    return window.boardSync;
-};
+// TODO: Re-enable WebSocket board sync when migrated to the Java backend
+// var boardSyncHandlers = {
+//     onEvent: null,
+//     onReconnect: null,
+// };
+//
+// var getBoardSync = function () {
+//     if (window.boardSync) {
+//         return window.boardSync;
+//     }
+//
+//     if (!window.BoardSync || !window.APP_CONFIG.WS_URL) {
+//         return null;
+//     }
+//
+//     window.boardSync = window.BoardSync.createBoardSync({
+//         url: window.APP_CONFIG.WS_URL,
+//         onEvent: function (frame) {
+//             if (boardSyncHandlers.onEvent) {
+//                 boardSyncHandlers.onEvent(frame);
+//             }
+//         },
+//         onReconnect: function (projectId) {
+//             if (boardSyncHandlers.onReconnect) {
+//                 boardSyncHandlers.onReconnect(projectId);
+//             }
+//         },
+//         onError: function (message) {
+//             console.warn('Realtime sync error', message);
+//         },
+//     });
+//
+//     return window.boardSync;
+// };
 
 function TaskCard(props) {
     var task = props.task;
@@ -421,56 +422,57 @@ function ProjectsView(props) {
         fetchProjectDetails(selectedProjectId);
     }, [selectedProjectId, fetchProjectDetails]);
 
-    var selectedProjectRef = useRef(selectedProject);
-    selectedProjectRef.current = selectedProject;
-
-    boardSyncHandlers.onEvent = function (frame) {
-        if (!selectedProjectId || String(frame.projectId) !== String(selectedProjectId)) {
-            return;
-        }
-
-        if (
-            frame.type === 'MemberRemoved' &&
-            frame.payload &&
-            String(frame.payload.userId) === String(userId)
-        ) {
-            setShowMembersModal(false);
-            setSelectedProject(null);
-            fetchProjects().then(function () {
-                setError('Vous avez été retiré de ce projet.');
-            });
-            return;
-        }
-
-        if (window.BoardSync.applyBoardEvent(selectedProjectRef.current, frame) === null) {
-            fetchProjectDetails(selectedProjectId);
-            return;
-        }
-
-        setSelectedProject(function (currentProject) {
-            return window.BoardSync.applyBoardEvent(currentProject, frame) || currentProject;
-        });
-    };
-
-    boardSyncHandlers.onReconnect = function (projectId) {
-        if (projectId && String(projectId) === String(selectedProjectId)) {
-            fetchProjectDetails(selectedProjectId);
-        }
-    };
-
-    useEffect(function () {
-        var sync = selectedProjectId ? getBoardSync() : null;
-
-        if (!sync) {
-            return undefined;
-        }
-
-        sync.subscribe(selectedProjectId);
-
-        return function () {
-            sync.unsubscribe();
-        };
-    }, [selectedProjectId]);
+    // TODO: Re-enable WebSocket board sync subscription when migrated to the Java backend
+    // var selectedProjectRef = useRef(selectedProject);
+    // selectedProjectRef.current = selectedProject;
+    //
+    // boardSyncHandlers.onEvent = function (frame) {
+    //     if (!selectedProjectId || String(frame.projectId) !== String(selectedProjectId)) {
+    //         return;
+    //     }
+    //
+    //     if (
+    //         frame.type === 'MemberRemoved' &&
+    //         frame.payload &&
+    //         String(frame.payload.userId) === String(userId)
+    //     ) {
+    //         setShowMembersModal(false);
+    //         setSelectedProject(null);
+    //         fetchProjects().then(function () {
+    //             setError('Vous avez été retiré de ce projet.');
+    //         });
+    //         return;
+    //     }
+    //
+    //     if (window.BoardSync.applyBoardEvent(selectedProjectRef.current, frame) === null) {
+    //         fetchProjectDetails(selectedProjectId);
+    //         return;
+    //     }
+    //
+    //     setSelectedProject(function (currentProject) {
+    //         return window.BoardSync.applyBoardEvent(currentProject, frame) || currentProject;
+    //     });
+    // };
+    //
+    // boardSyncHandlers.onReconnect = function (projectId) {
+    //     if (projectId && String(projectId) === String(selectedProjectId)) {
+    //         fetchProjectDetails(selectedProjectId);
+    //     }
+    // };
+    //
+    // useEffect(function () {
+    //     var sync = selectedProjectId ? getBoardSync() : null;
+    //
+    //     if (!sync) {
+    //         return undefined;
+    //     }
+    //
+    //     sync.subscribe(selectedProjectId);
+    //
+    //     return function () {
+    //         sync.unsubscribe();
+    //     };
+    // }, [selectedProjectId]);
 
     function handleCreateProject(e) {
         e.preventDefault();

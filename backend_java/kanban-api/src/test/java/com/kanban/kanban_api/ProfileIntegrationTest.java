@@ -14,6 +14,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.allOf;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.nullValue;
@@ -84,6 +85,7 @@ class ProfileIntegrationTest {
 
         mockMvc.perform(patch("/api/profile")
                         .cookie(authCookie)
+                        .header("Sec-Fetch-Site", "same-origin")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {
@@ -97,6 +99,7 @@ class ProfileIntegrationTest {
 
         MvcResult changePasswordResult = mockMvc.perform(patch("/api/profile/password")
                         .cookie(authCookie)
+                        .header("Sec-Fetch-Site", "same-origin")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {
@@ -137,6 +140,7 @@ class ProfileIntegrationTest {
 
         mockMvc.perform(delete("/api/profile")
                         .cookie(refreshedAuthCookie)
+                        .header("Sec-Fetch-Site", "same-origin")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {
@@ -144,7 +148,14 @@ class ProfileIntegrationTest {
                                 }
                                 """))
                 .andExpect(status().isNoContent())
-                .andExpect(header().stringValues(HttpHeaders.SET_COOKIE, hasItem(containsString("access_token=; Max-Age=0"))));
+                .andExpect(header().stringValues(HttpHeaders.SET_COOKIE, hasItem(allOf(
+                        containsString("access_token=;"),
+                        containsString("Max-Age=0")
+                ))))
+                .andExpect(header().stringValues(HttpHeaders.SET_COOKIE, hasItem(allOf(
+                        containsString("refresh_token=;"),
+                        containsString("Max-Age=0")
+                ))));
 
         assertThat(userRepository.findById(persistedUser.getId())).isEmpty();
 

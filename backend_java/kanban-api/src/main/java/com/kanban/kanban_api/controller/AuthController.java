@@ -71,9 +71,14 @@ public class AuthController {
     @PostMapping("/logout")
     @Operation(summary = "Log out")
     @SecurityRequirements
-    public ResponseEntity<Void> logoutUser(HttpServletRequest httpRequest) {
+    public ResponseEntity<Void> logoutUser(
+            @AuthenticationPrincipal UUID userId,
+            HttpServletRequest httpRequest
+    ) {
+        if (userId != null) {
+            authService.logoutUser(userId);
+        }
         ResponseCookie clearCookie = authCookieFactory.clearAccessTokenCookie(httpRequest.isSecure());
-
         return ResponseEntity.noContent()
                 .header(HttpHeaders.SET_COOKIE, clearCookie.toString())
                 .build();

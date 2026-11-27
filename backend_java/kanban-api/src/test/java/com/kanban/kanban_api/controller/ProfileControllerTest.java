@@ -125,6 +125,7 @@ class ProfileControllerTest {
 
         mockMvc.perform(patch("/api/profile")
                         .cookie(new Cookie("access_token", ACCESS_TOKEN))
+                        .header("Sec-Fetch-Site", "same-origin")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {
@@ -145,6 +146,7 @@ class ProfileControllerTest {
 
         mockMvc.perform(patch("/api/profile")
                         .cookie(new Cookie("access_token", ACCESS_TOKEN))
+                        .header("Sec-Fetch-Site", "same-origin")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {
@@ -158,6 +160,7 @@ class ProfileControllerTest {
         String longName = "a".repeat(101);
         mockMvc.perform(patch("/api/profile")
                         .cookie(new Cookie("access_token", ACCESS_TOKEN))
+                        .header("Sec-Fetch-Site", "same-origin")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {
@@ -178,6 +181,7 @@ class ProfileControllerTest {
 
         mockMvc.perform(patch("/api/profile")
                         .cookie(new Cookie("access_token", ACCESS_TOKEN))
+                        .header("Sec-Fetch-Site", "same-origin")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {
@@ -198,6 +202,7 @@ class ProfileControllerTest {
 
         mockMvc.perform(patch("/api/profile/password")
                         .cookie(new Cookie("access_token", ACCESS_TOKEN))
+                        .header("Sec-Fetch-Site", "same-origin")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {
@@ -227,6 +232,7 @@ class ProfileControllerTest {
 
         mockMvc.perform(patch("/api/profile")
                         .cookie(new Cookie("access_token", ACCESS_TOKEN))
+                        .header("Sec-Fetch-Site", "same-origin")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {
@@ -245,6 +251,7 @@ class ProfileControllerTest {
 
         mockMvc.perform(patch("/api/profile/password")
                         .cookie(new Cookie("access_token", ACCESS_TOKEN))
+                        .header("Sec-Fetch-Site", "same-origin")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {
@@ -282,6 +289,7 @@ class ProfileControllerTest {
 
         mockMvc.perform(patch("/api/profile/password")
                         .cookie(new Cookie("access_token", ACCESS_TOKEN))
+                        .header("Sec-Fetch-Site", "same-origin")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {
@@ -290,13 +298,14 @@ class ProfileControllerTest {
                                 }
                                 """))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.error").value("New password must contain at least 12 characters"));
+                .andExpect(jsonPath("$.error").value("New password must contain at least 12 characters and not exceed 256 characters"));
 
         doThrow(new InvalidPasswordException("Current password is incorrect"))
                 .when(profileService).changePassword(eq(userId), any(ChangePasswordRequest.class));
 
         mockMvc.perform(patch("/api/profile/password")
                         .cookie(new Cookie("access_token", ACCESS_TOKEN))
+                        .header("Sec-Fetch-Site", "same-origin")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {
@@ -306,6 +315,25 @@ class ProfileControllerTest {
                                 """))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.error").value("Current password is incorrect"));
+    }
+
+    @Test
+    void changePasswordShouldReturnBadRequestWhenCurrentPasswordExceeds256Characters() throws Exception {
+        UUID userId = UUID.randomUUID();
+        stubValidToken(userId);
+
+        mockMvc.perform(patch("/api/profile/password")
+                        .cookie(new Cookie("access_token", ACCESS_TOKEN))
+                        .header("Sec-Fetch-Site", "same-origin")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "currentPassword": "%s",
+                                  "newPassword": "NewPassword5678!"
+                                }
+                                """.formatted("A".repeat(257))))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value("Password must not exceed 256 characters"));
     }
 
     @Test
@@ -342,6 +370,7 @@ class ProfileControllerTest {
 
         mockMvc.perform(delete("/api/profile")
                         .cookie(new Cookie("access_token", ACCESS_TOKEN))
+                        .header("Sec-Fetch-Site", "same-origin")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {
@@ -375,6 +404,7 @@ class ProfileControllerTest {
         mockMvc.perform(delete("/api/profile")
                         .secure(true)
                         .cookie(new Cookie("access_token", ACCESS_TOKEN))
+                        .header("Sec-Fetch-Site", "same-origin")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {
@@ -396,6 +426,7 @@ class ProfileControllerTest {
 
         mockMvc.perform(delete("/api/profile")
                         .cookie(new Cookie("access_token", ACCESS_TOKEN))
+                        .header("Sec-Fetch-Site", "same-origin")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {
@@ -410,6 +441,7 @@ class ProfileControllerTest {
 
         mockMvc.perform(delete("/api/profile")
                         .cookie(new Cookie("access_token", ACCESS_TOKEN))
+                        .header("Sec-Fetch-Site", "same-origin")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {
@@ -418,6 +450,24 @@ class ProfileControllerTest {
                                 """))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.error").value("Password is incorrect"));
+    }
+
+    @Test
+    void deleteAccountShouldReturnBadRequestWhenPasswordExceeds256Characters() throws Exception {
+        UUID userId = UUID.randomUUID();
+        stubValidToken(userId);
+
+        mockMvc.perform(delete("/api/profile")
+                        .cookie(new Cookie("access_token", ACCESS_TOKEN))
+                        .header("Sec-Fetch-Site", "same-origin")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "password": "%s"
+                                }
+                                """.formatted("A".repeat(257))))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value("Password must not exceed 256 characters"));
     }
 
     private void stubValidToken(UUID userId) {

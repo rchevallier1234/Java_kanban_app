@@ -2,6 +2,7 @@ package com.kanban.kanban_api.security;
 
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
+import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.slf4j.Logger;
@@ -81,7 +82,29 @@ public class CsrfOriginFilter extends OncePerRequestFilter {
                     && (refererOrigin.equals(selfOrigin) || refererOrigin.equals(allowedOrigin));
         }
 
-        return true;
+        if (secFetchSite != null && !secFetchSite.isBlank()) {
+            String fetchSite = secFetchSite.trim().toLowerCase(Locale.ROOT);
+            return fetchSite.equals("same-origin") || fetchSite.equals("none");
+        }
+
+        // Cookie sessions are auto-sent by browsers: require Origin/Referer/Sec-Fetch-Site.
+        // Non-browser clients (curl, Bearer token) may omit those headers.
+        return !hasAccessTokenCookie(request);
+    }
+
+    private static boolean hasAccessTokenCookie(HttpServletRequest request) {
+        Cookie[] cookies = request.getCookies();
+        if (cookies == null) {
+            return false;
+        }
+        for (Cookie cookie : cookies) {
+            if (JwtAuthenticationFilter.ACCESS_TOKEN_COOKIE_NAME.equals(cookie.getName())
+                    && cookie.getValue() != null
+                    && !cookie.getValue().isBlank()) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private String buildSelfOrigin(HttpServletRequest request) {

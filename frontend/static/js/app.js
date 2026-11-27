@@ -268,7 +268,8 @@ function App() {
                 </a>
             </footer>
 
-            {userId && <NotificationToasts />}
+            {/* TODO: Re-enable NotificationToasts when notifier is migrated to the Java backend */}
+            {/* {userId && <NotificationToasts />} */}
 
             {showProfileModal && (
                 <ProfileModal

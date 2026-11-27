@@ -1,6 +1,7 @@
 package com.kanban.kanban_api.security;
 
 import jakarta.servlet.FilterChain;
+import jakarta.servlet.http.Cookie;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -139,5 +140,30 @@ class CsrfOriginFilterTest {
         filter.doFilter(request, response, filterChain);
 
         verify(filterChain).doFilter(request, response);
+    }
+
+    @Test
+    void shouldAllowCookieAuthenticatedRequestWithSameOriginFetchSiteAndNoOrigin() throws Exception {
+        MockHttpServletRequest request = new MockHttpServletRequest("POST", "/api/auth/logout");
+        request.setCookies(new Cookie("access_token", "jwt-token"));
+        request.addHeader("Sec-Fetch-Site", "same-origin");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        filter.doFilter(request, response, filterChain);
+
+        verify(filterChain).doFilter(request, response);
+    }
+
+    @Test
+    void shouldBlockCookieAuthenticatedRequestWithoutOriginHeaders() throws Exception {
+        MockHttpServletRequest request = new MockHttpServletRequest("DELETE", "/api/profile");
+        request.setCookies(new Cookie("access_token", "jwt-token"));
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        filter.doFilter(request, response, filterChain);
+
+        verifyNoInteractions(filterChain);
+        assertThat(response.getStatus()).isEqualTo(HttpStatus.FORBIDDEN.value());
+        assertThat(response.getContentAsString()).contains("Cross-site request blocked");
     }
 }

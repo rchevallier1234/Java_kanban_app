@@ -19,6 +19,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.nio.charset.StandardCharsets;
 import java.util.Locale;
+import java.util.UUID;
 
 @Service
 public class AuthService {
@@ -88,6 +89,17 @@ public class AuthService {
         log.info("User logged in: userId={}", user.getId());
 
         return new LoginResult(authMapper.toLoginResponse(user), accessToken);
+    }
+
+    @Transactional
+    public void logoutUser(UUID userId) {
+        if (userId == null) {
+            return;
+        }
+        int updatedRows = userRepository.incrementTokenVersionById(userId);
+        if (updatedRows > 0) {
+            log.info("User logged out: userId={}", userId);
+        }
     }
 
     private String normalizeEmail(String email) {

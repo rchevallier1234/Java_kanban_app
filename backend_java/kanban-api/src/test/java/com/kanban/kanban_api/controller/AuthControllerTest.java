@@ -19,6 +19,7 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.oauth2.jwt.JwtException;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
@@ -30,6 +31,8 @@ import static org.hamcrest.Matchers.allOf;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.not;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -120,8 +123,8 @@ class AuthControllerTest {
                                 }
                                 """))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.error").value("Password must contain at least 12 characters"))
-                .andExpect(jsonPath("$.detail").value("Password must contain at least 12 characters"));
+                .andExpect(jsonPath("$.error").value("Password must contain at least 12 characters and not exceed 256 characters"))
+                .andExpect(jsonPath("$.detail").value("Password must contain at least 12 characters and not exceed 256 characters"));
     }
 
     @Test
@@ -286,6 +289,23 @@ class AuthControllerTest {
     }
 
     @Test
+    void loginShouldReturnBadRequestWhenPasswordExceeds256Characters() throws Exception {
+        mockMvc.perform(post("/api/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "email": "alice@example.com",
+                                  "password": "%s"
+                                }
+                                """.formatted("A".repeat(257))))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value("Password must not exceed 256 characters"))
+                .andExpect(jsonPath("$.detail").value("Password must not exceed 256 characters"));
+
+        verify(authService, never()).loginUser(any());
+    }
+
+    @Test
     void logoutShouldReturnNoContentAndClearAccessTokenCookie() throws Exception {
         mockMvc.perform(post("/api/auth/logout"))
                 .andExpect(status().isNoContent())
@@ -297,6 +317,72 @@ class AuthControllerTest {
                         containsString("Path=/"),
                         not(containsString("Secure"))
                 )));
+
+        verify(authService, never()).logoutUser(any());
+    }
+
+    @Test
+    void logoutWhenAuthenticatedWithCookieShouldRevokeTokenAndClearCookie() throws Exception {
+        UUID userId = UUID.randomUUID();
+        Instant now = Instant.now();
+        Jwt jwt = Jwt.withTokenValue("valid-jwt")
+                .header("alg", "HS256")
+                .subject(userId.toString())
+                .claim(TokenService.TOKEN_VERSION_CLAIM, 0L)
+                .issuedAt(now)
+                .expiresAt(now.plusSeconds(3600))
+                .build();
+        when(tokenService.verifyAccessToken("valid-jwt")).thenReturn(jwt);
+        when(userRepository.findTokenVersionById(userId)).thenReturn(Optional.of(0L));
+
+        mockMvc.perform(post("/api/auth/logout")
+                        .cookie(new Cookie("access_token", "valid-jwt"))
+                        .header("Sec-Fetch-Site", "same-origin"))
+                .andExpect(status().isNoContent())
+                .andExpect(header().string(HttpHeaders.SET_COOKIE, allOf(
+                        containsString("access_token="),
+                        containsString("Max-Age=0"),
+                        containsString("HttpOnly"),
+                        containsString("SameSite=Lax"),
+                        containsString("Path=/")
+                )));
+
+        verify(authService).logoutUser(userId);
+    }
+
+    @Test
+    void logoutWhenAuthenticatedWithBearerHeaderShouldRevokeTokenAndClearCookie() throws Exception {
+        UUID userId = UUID.randomUUID();
+        Instant now = Instant.now();
+        Jwt jwt = Jwt.withTokenValue("valid-bearer-jwt")
+                .header("alg", "HS256")
+                .subject(userId.toString())
+                .claim(TokenService.TOKEN_VERSION_CLAIM, 0L)
+                .issuedAt(now)
+                .expiresAt(now.plusSeconds(3600))
+                .build();
+        when(tokenService.verifyAccessToken("valid-bearer-jwt")).thenReturn(jwt);
+        when(userRepository.findTokenVersionById(userId)).thenReturn(Optional.of(0L));
+
+        mockMvc.perform(post("/api/auth/logout")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer valid-bearer-jwt"))
+                .andExpect(status().isNoContent())
+                .andExpect(header().string(HttpHeaders.SET_COOKIE, containsString("Max-Age=0")));
+
+        verify(authService).logoutUser(userId);
+    }
+
+    @Test
+    void logoutWithInvalidTokenShouldNotRevokeAndStillClearCookie() throws Exception {
+        when(tokenService.verifyAccessToken("invalid-jwt")).thenThrow(new JwtException("invalid"));
+
+        mockMvc.perform(post("/api/auth/logout")
+                        .cookie(new Cookie("access_token", "invalid-jwt"))
+                        .header("Sec-Fetch-Site", "same-origin"))
+                .andExpect(status().isNoContent())
+                .andExpect(header().string(HttpHeaders.SET_COOKIE, containsString("Max-Age=0")));
+
+        verify(authService, never()).logoutUser(any());
     }
 
     @Test

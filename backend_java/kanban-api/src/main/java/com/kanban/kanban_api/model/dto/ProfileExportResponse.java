@@ -6,5 +6,5 @@ import java.util.List;
 public record ProfileExportResponse(
         Instant exportedAt,
         ProfileResponse.UserProfile profile,
-        List<Object> projects
+        List<ProjectDetailsResponse> projects
 ) {}
