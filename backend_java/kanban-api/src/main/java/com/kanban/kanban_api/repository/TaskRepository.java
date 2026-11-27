@@ -1,9 +1,11 @@
 package com.kanban.kanban_api.repository;
 
+import com.kanban.kanban_api.model.entity.BoardColumn;
 import com.kanban.kanban_api.model.entity.Task;
 import com.kanban.kanban_api.model.enums.TaskPriority;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -45,5 +47,14 @@ public interface TaskRepository extends JpaRepository<Task, UUID> {
             TaskPriority priority,
             Instant dueDateStart,
             Instant dueDateEnd
+    );
+
+    boolean existsByColumnId(UUID columnId);
+
+    @Modifying(flushAutomatically = true)
+    @Query("UPDATE Task t SET t.column = :targetColumn WHERE t.column.id = :sourceColumnId")
+    int moveTasksToColumn(
+            @Param("sourceColumnId") UUID sourceColumnId,
+            @Param("targetColumn") BoardColumn targetColumn
     );
 }

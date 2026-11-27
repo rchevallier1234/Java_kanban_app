@@ -658,41 +658,42 @@ function ProjectsView(props) {
         setError(null);
 
         var projectId = selectedProjectId;
-        var previousTask = null;
-
-        (selectedProject && selectedProject.columns || []).forEach(function (column) {
-            (column.tasks || []).forEach(function (task) {
-                if (task.id === taskId) {
-                    previousTask = { ...task, column_id: task.column_id || column.id };
-                }
-            });
-        });
-
-        var applyTaskLocally = function (task) {
-            setSelectedProject(function (currentProject) {
-                if (!currentProject || currentProject.id !== projectId) {
-                    return currentProject;
-                }
-
-                return window.BoardSync.applyBoardEvent(currentProject, {
-                    type: 'TaskMoved',
-                    projectId: projectId,
-                    payload: { task: task },
-                }) || currentProject;
-            });
-        };
-
-        if (previousTask) {
-            applyTaskLocally({ ...previousTask, column_id: newColumnId });
-        }
-
-        var rollback = function () {
-            if (previousTask) {
-                applyTaskLocally(previousTask);
-            } else {
-                fetchProjectDetails(projectId);
-            }
-        };
+        // TODO: Re-enable BoardSync optimistic update when WebSocket board sync is migrated to the Java backend
+        // var previousTask = null;
+        //
+        // (selectedProject && selectedProject.columns || []).forEach(function (column) {
+        //     (column.tasks || []).forEach(function (task) {
+        //         if (task.id === taskId) {
+        //             previousTask = { ...task, column_id: task.column_id || column.id };
+        //         }
+        //     });
+        // });
+        //
+        // var applyTaskLocally = function (task) {
+        //     setSelectedProject(function (currentProject) {
+        //         if (!currentProject || currentProject.id !== projectId) {
+        //             return currentProject;
+        //         }
+        //
+        //         return window.BoardSync.applyBoardEvent(currentProject, {
+        //             type: 'TaskMoved',
+        //             projectId: projectId,
+        //             payload: { task: task },
+        //         }) || currentProject;
+        //     });
+        // };
+        //
+        // if (previousTask) {
+        //     applyTaskLocally({ ...previousTask, column_id: newColumnId });
+        // }
+        //
+        // var rollback = function () {
+        //     if (previousTask) {
+        //         applyTaskLocally(previousTask);
+        //     } else {
+        //         fetchProjectDetails(projectId);
+        //     }
+        // };
 
         apiFetch(
             `/tasks/${taskId}/status`,
@@ -728,16 +729,18 @@ function ProjectsView(props) {
                     );
                 }
 
-                if (!previousTask) {
-                    return fetchProjectDetails(projectId);
-                }
-
-                if (result.data && result.data.id === taskId && result.data.column_id) {
-                    applyTaskLocally(result.data);
-                }
+                return fetchProjectDetails(projectId);
+                // TODO: Re-enable BoardSync local update when WebSocket board sync is migrated to the Java backend
+                // if (!previousTask) {
+                //     return fetchProjectDetails(projectId);
+                // }
+                //
+                // if (result.data && result.data.id === taskId && result.data.column_id) {
+                //     applyTaskLocally(result.data);
+                // }
             })
             .catch(function (err) {
-                rollback();
+                // rollback();
                 setError(err.message);
             });
     }

@@ -1,12 +1,14 @@
 package com.kanban.kanban_api.config;
 
 import com.kanban.kanban_api.controller.AuthController;
+import com.kanban.kanban_api.controller.ColumnController;
 import com.kanban.kanban_api.controller.ProfileController;
 import com.kanban.kanban_api.controller.ProjectController;
 import com.kanban.kanban_api.controller.TaskController;
 import com.kanban.kanban_api.exception.GlobalExceptionHandler;
 import com.kanban.kanban_api.repository.UserRepository;
 import com.kanban.kanban_api.service.AuthService;
+import com.kanban.kanban_api.service.ColumnService;
 import com.kanban.kanban_api.service.ProfileService;
 import com.kanban.kanban_api.service.ProjectService;
 import com.kanban.kanban_api.service.TaskService;
@@ -29,7 +31,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-@WebMvcTest({AuthController.class, ProfileController.class, ProjectController.class, TaskController.class})
+@WebMvcTest({AuthController.class, ProfileController.class, ProjectController.class, TaskController.class, ColumnController.class})
 @Import({SecurityConfig.class, OpenApiConfig.class, GlobalExceptionHandler.class})
 @ImportAutoConfiguration({
         SpringDocConfiguration.class,
@@ -55,6 +57,9 @@ class OpenApiTest {
 
     @MockitoBean
     private TaskService taskService;
+
+    @MockitoBean
+    private ColumnService columnService;
 
     @MockitoBean
     private TokenService tokenService;
@@ -92,6 +97,12 @@ class OpenApiTest {
                 .andExpect(jsonPath("$.paths['/api/tasks/{id}'].patch").exists())
                 .andExpect(jsonPath("$.paths['/api/tasks/{id}'].delete").exists())
                 .andExpect(jsonPath("$.paths['/api/tasks/{id}/status'].patch").exists())
+                .andExpect(jsonPath("$.paths['/api/projects/{projectId}/columns'].post").exists())
+                .andExpect(jsonPath("$.paths['/api/projects/{projectId}/columns/reorder'].patch").exists())
+                .andExpect(jsonPath("$.paths['/api/columns/{id}'].patch").exists())
+                .andExpect(jsonPath("$.paths['/api/columns/{id}'].delete").exists())
+                .andExpect(jsonPath("$.components.schemas.RenameColumnRequest.properties.name.maxLength").value(255))
+                .andExpect(jsonPath("$.components.schemas.RenameColumnRequest.properties.unknownFields").doesNotExist())
                 .andExpect(jsonPath("$.components.schemas.UpdateTaskRequest.properties.title.maxLength").value(255))
                 .andExpect(jsonPath("$.components.schemas.UpdateTaskRequest.properties.description.maxLength").value(2000))
                 .andExpect(jsonPath("$.components.schemas.UpdateTaskRequest.properties.priority").exists())

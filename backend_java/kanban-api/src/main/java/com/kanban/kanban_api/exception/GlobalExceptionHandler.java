@@ -1,5 +1,6 @@
 package com.kanban.kanban_api.exception;
 
+import com.kanban.kanban_api.model.dto.RenameColumnRequest;
 import com.kanban.kanban_api.model.dto.UpdateTaskRequest;
 import com.kanban.kanban_api.model.enums.TaskPriority;
 import tools.jackson.databind.exc.InvalidFormatException;
@@ -121,6 +122,18 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         return buildProblemDetail(HttpStatus.NOT_FOUND, "Not found", detail);
     }
 
+    @ExceptionHandler(InvalidColumnException.class)
+    public ProblemDetail handleInvalidColumn(InvalidColumnException ex) {
+        String detail = Objects.requireNonNullElse(ex.getMessage(), "Invalid column request");
+        return buildProblemDetail(HttpStatus.BAD_REQUEST, "Bad request", detail);
+    }
+
+    @ExceptionHandler(ColumnNotEmptyException.class)
+    public ProblemDetail handleColumnNotEmpty(ColumnNotEmptyException ex) {
+        String detail = Objects.requireNonNullElse(ex.getMessage(), ColumnNotEmptyException.DEFAULT_MESSAGE);
+        return buildProblemDetail(HttpStatus.CONFLICT, "Conflict", detail);
+    }
+
     @ExceptionHandler(InvalidTaskException.class)
     public ProblemDetail handleInvalidTask(InvalidTaskException ex) {
         String detail = Objects.requireNonNullElse(ex.getMessage(), "Invalid task request");
@@ -173,9 +186,16 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
             if (cause instanceof InvalidTaskException invalidTask && invalidTask.getMessage() != null) {
                 return invalidTask.getMessage();
             }
-            if (cause instanceof UnrecognizedPropertyException unrecognized
-                    && UpdateTaskRequest.class.equals(unrecognized.getReferringClass())) {
-                return "Only title, description, priority, due_date, and assigned_to can be updated";
+            if (cause instanceof InvalidColumnException invalidColumn && invalidColumn.getMessage() != null) {
+                return invalidColumn.getMessage();
+            }
+            if (cause instanceof UnrecognizedPropertyException unrecognized) {
+                if (UpdateTaskRequest.class.equals(unrecognized.getReferringClass())) {
+                    return "Only title, description, priority, due_date, and assigned_to can be updated";
+                }
+                if (RenameColumnRequest.class.equals(unrecognized.getReferringClass())) {
+                    return "Only name can be updated";
+                }
             }
             if (cause instanceof InvalidFormatException invalidFormat) {
                 Class<?> targetType = invalidFormat.getTargetType();
@@ -184,6 +204,14 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
                 }
                 if (Instant.class.equals(targetType)) {
                     return "Due date must be a valid ISO date string";
+                }
+                if (Integer.class.equals(targetType) || int.class.equals(targetType)) {
+                    boolean isOrderIndexField = invalidFormat.getPath().stream()
+                            .map(ref -> ref.getPropertyName())
+                            .anyMatch(name -> "orderIndex".equals(name) || "order_index".equals(name));
+                    if (isOrderIndexField) {
+                        return "Order index must be a non-negative integer";
+                    }
                 }
                 if (UUID.class.equals(targetType)) {
                     boolean isAssigneeField = invalidFormat.getPath().stream()
