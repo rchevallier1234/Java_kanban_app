@@ -94,6 +94,7 @@ public class TaskService {
 
         log.info("Task created: taskId={}, projectId={}, userId={}", savedTask.getId(), projectId, userId);
 
+        eventPublisher.publishTaskCreated(response, userId);
         if (response.assignedTo() != null) {
             eventPublisher.publishTaskAssigned(response, null, userId);
         }
@@ -140,6 +141,7 @@ public class TaskService {
         TaskResponse response = taskMapper.toResponse(updatedTask);
         log.info("Task updated: taskId={}, userId={}", taskId, userId);
 
+        eventPublisher.publishTaskUpdated(response, userId);
         if (request.assignedTo().isPresent()
                 && !Objects.equals(previousAssigneeId, response.assignedTo())) {
             eventPublisher.publishTaskAssigned(response, previousAssigneeId, userId);
@@ -168,8 +170,10 @@ public class TaskService {
 
         task.setColumn(targetColumn);
         Task updatedTask = taskRepository.saveAndFlush(task);
+        TaskResponse response = taskMapper.toResponse(updatedTask);
         log.info("Task status updated: taskId={}, columnId={}, userId={}", taskId, targetColumnId, userId);
-        return taskMapper.toResponse(updatedTask);
+        eventPublisher.publishTaskMoved(response, userId);
+        return response;
     }
 
     @Transactional
@@ -177,9 +181,11 @@ public class TaskService {
         Task task = taskRepository.findByIdAccessibleByUserId(taskId, userId)
                 .orElseThrow(TaskNotFoundException::new);
 
+        UUID projectId = task.getProject().getId();
         taskRepository.delete(task);
         taskRepository.flush();
         log.info("Task deleted: taskId={}, userId={}", taskId, userId);
+        eventPublisher.publishTaskDeleted(projectId, taskId, userId);
     }
 
     private TaskPriority parsePriority(String rawPriority) {

@@ -1,5 +1,6 @@
 package com.kanban.kanban_api.service;
 
+import com.kanban.kanban_api.event.EventPublisher;
 import com.kanban.kanban_api.exception.ColumnNotEmptyException;
 import com.kanban.kanban_api.exception.ColumnNotFoundException;
 import com.kanban.kanban_api.exception.InvalidColumnException;
@@ -32,6 +33,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -45,6 +47,9 @@ class ColumnServiceTest {
 
     @Mock
     private TaskRepository taskRepository;
+
+    @Mock
+    private EventPublisher eventPublisher;
 
     private ColumnService columnService;
 
@@ -63,7 +68,8 @@ class ColumnServiceTest {
                 boardColumnRepository,
                 projectRepository,
                 taskRepository,
-                new ColumnMapper()
+                new ColumnMapper(),
+                eventPublisher
         );
 
         ownerId = UUID.randomUUID();
@@ -98,6 +104,7 @@ class ColumnServiceTest {
         assertThat(result.projectId()).isEqualTo(projectId);
         assertThat(result.name()).isEqualTo("QA Review");
         assertThat(result.orderIndex()).isEqualTo(3);
+        verify(eventPublisher).publishColumnCreated(result, ownerId);
     }
 
     @Test
@@ -150,6 +157,7 @@ class ColumnServiceTest {
                 .hasMessage("Project not found");
 
         verify(boardColumnRepository, never()).saveAndFlush(any());
+        verifyNoInteractions(eventPublisher);
     }
 
     @Test
@@ -166,6 +174,7 @@ class ColumnServiceTest {
         assertThat(result.name()).isEqualTo("Backlog");
         assertThat(col1.getName()).isEqualTo("Backlog");
         verify(boardColumnRepository).saveAndFlush(col1);
+        verify(eventPublisher).publishColumnRenamed(result, editorId);
     }
 
     @Test
@@ -181,6 +190,7 @@ class ColumnServiceTest {
                 .hasMessage("Column not found");
 
         verify(boardColumnRepository, never()).saveAndFlush(any());
+        verifyNoInteractions(eventPublisher);
     }
 
     @Test
@@ -201,6 +211,7 @@ class ColumnServiceTest {
         assertThat(col1.getOrderIndex()).isEqualTo(1);
         assertThat(result).extracting(ColumnSummaryResponse::id).containsExactly(col2Id, col1Id);
         verify(boardColumnRepository).saveAllAndFlush(any());
+        verify(eventPublisher).publishColumnsReordered(projectId, result, ownerId);
 
         when(boardColumnRepository.findByProjectIdOrderByOrderIndexAsc(projectId))
                 .thenReturn(List.of(col2, col1))
@@ -215,6 +226,7 @@ class ColumnServiceTest {
         assertThat(col1.getOrderIndex()).isEqualTo(0);
         assertThat(col2.getOrderIndex()).isEqualTo(1);
         assertThat(byIdsResult).extracting(ColumnSummaryResponse::id).containsExactly(col1Id, col2Id);
+        verify(eventPublisher).publishColumnsReordered(projectId, byIdsResult, ownerId);
     }
 
     @Test
@@ -265,6 +277,7 @@ class ColumnServiceTest {
                 .hasMessage("Column order_index must be a non-negative integer");
 
         verify(boardColumnRepository, never()).saveAllAndFlush(any());
+        verifyNoInteractions(eventPublisher);
     }
 
     @Test
@@ -278,6 +291,7 @@ class ColumnServiceTest {
         verify(taskRepository, never()).moveTasksToColumn(any(), any());
         verify(boardColumnRepository).delete(col1);
         verify(boardColumnRepository).flush();
+        verify(eventPublisher).publishColumnDeleted(projectId, col1Id, editorId);
     }
 
     @Test
@@ -294,6 +308,7 @@ class ColumnServiceTest {
         assertThat(targetCaptor.getValue()).isSameAs(col2);
         verify(boardColumnRepository).delete(col1);
         verify(boardColumnRepository).flush();
+        verify(eventPublisher).publishColumnDeleted(projectId, col1Id, ownerId);
     }
 
     @Test
@@ -307,6 +322,7 @@ class ColumnServiceTest {
         verify(taskRepository, never()).moveTasksToColumn(any(), any());
         verify(boardColumnRepository).delete(col1);
         verify(boardColumnRepository).flush();
+        verify(eventPublisher).publishColumnDeleted(projectId, col1Id, ownerId);
     }
 
     @Test
@@ -347,5 +363,6 @@ class ColumnServiceTest {
 
         verify(boardColumnRepository, never()).delete(any());
         verify(boardColumnRepository, never()).flush();
+        verifyNoInteractions(eventPublisher);
     }
 }

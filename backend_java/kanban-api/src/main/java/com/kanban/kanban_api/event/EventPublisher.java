@@ -1,5 +1,7 @@
 package com.kanban.kanban_api.event;
 
+import com.kanban.kanban_api.model.dto.ColumnSummaryResponse;
+import com.kanban.kanban_api.model.dto.ProjectMemberResponse;
 import com.kanban.kanban_api.model.dto.TaskResponse;
 import jakarta.annotation.PreDestroy;
 import jakarta.servlet.http.HttpServletRequest;
@@ -17,6 +19,7 @@ import tools.jackson.databind.ObjectMapper;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
@@ -33,6 +36,18 @@ public class EventPublisher {
     public static final String CHANNEL_PREFIX = "domain.events.";
     public static final String SOCKET_ID_HEADER = "X-Socket-ID";
     public static final String CORRELATION_ID_HEADER = "X-Correlation-ID";
+
+    public static final String EVENT_TASK_ASSIGNED = "TaskAssigned";
+    public static final String EVENT_TASK_CREATED = "TaskCreated";
+    public static final String EVENT_TASK_UPDATED = "TaskUpdated";
+    public static final String EVENT_TASK_MOVED = "TaskMoved";
+    public static final String EVENT_TASK_DELETED = "TaskDeleted";
+    public static final String EVENT_COLUMN_CREATED = "ColumnCreated";
+    public static final String EVENT_COLUMN_RENAMED = "ColumnRenamed";
+    public static final String EVENT_COLUMNS_REORDERED = "ColumnsReordered";
+    public static final String EVENT_COLUMN_DELETED = "ColumnDeleted";
+    public static final String EVENT_MEMBER_JOINED = "MemberJoined";
+    public static final String EVENT_MEMBER_REMOVED = "MemberRemoved";
 
     private static final Logger log = LoggerFactory.getLogger(EventPublisher.class);
     private static final String CORRELATION_ID_ATTR = EventPublisher.class.getName() + ".correlationId";
@@ -70,12 +85,62 @@ public class EventPublisher {
 
     public void publishTaskAssigned(TaskResponse task, UUID previousAssigneeId, UUID actorId) {
         Objects.requireNonNull(task, "task must not be null");
-        Map<String, Object> envelope = buildEnvelope("TaskAssigned", task.projectId(), actorId, Map.of("task", task));
+        Map<String, Object> envelope = buildEnvelope(EVENT_TASK_ASSIGNED, task.projectId(), actorId, Map.of("task", task));
         envelope.put("taskId", task.id());
         envelope.put("assigneeId", task.assignedTo());
         envelope.put("assignedBy", actorId);
         envelope.put("previousAssigneeId", previousAssigneeId);
-        sendAfterCommit("TaskAssigned", envelope);
+        sendAfterCommit(EVENT_TASK_ASSIGNED, envelope);
+    }
+
+    public void publishTaskCreated(TaskResponse task, UUID actorId) {
+        Objects.requireNonNull(task, "task must not be null");
+        publish(EVENT_TASK_CREATED, task.projectId(), actorId, Map.of("task", task));
+    }
+
+    public void publishTaskUpdated(TaskResponse task, UUID actorId) {
+        Objects.requireNonNull(task, "task must not be null");
+        publish(EVENT_TASK_UPDATED, task.projectId(), actorId, Map.of("task", task));
+    }
+
+    public void publishTaskMoved(TaskResponse task, UUID actorId) {
+        Objects.requireNonNull(task, "task must not be null");
+        publish(EVENT_TASK_MOVED, task.projectId(), actorId, Map.of("task", task));
+    }
+
+    public void publishTaskDeleted(UUID projectId, UUID taskId, UUID actorId) {
+        Objects.requireNonNull(taskId, "taskId must not be null");
+        publish(EVENT_TASK_DELETED, projectId, actorId, Map.of("taskId", taskId));
+    }
+
+    public void publishColumnCreated(ColumnSummaryResponse column, UUID actorId) {
+        Objects.requireNonNull(column, "column must not be null");
+        publish(EVENT_COLUMN_CREATED, column.projectId(), actorId, Map.of("column", column));
+    }
+
+    public void publishColumnRenamed(ColumnSummaryResponse column, UUID actorId) {
+        Objects.requireNonNull(column, "column must not be null");
+        publish(EVENT_COLUMN_RENAMED, column.projectId(), actorId, Map.of("column", column));
+    }
+
+    public void publishColumnsReordered(UUID projectId, List<ColumnSummaryResponse> columns, UUID actorId) {
+        Objects.requireNonNull(columns, "columns must not be null");
+        publish(EVENT_COLUMNS_REORDERED, projectId, actorId, Map.of("columns", List.copyOf(columns)));
+    }
+
+    public void publishColumnDeleted(UUID projectId, UUID columnId, UUID actorId) {
+        Objects.requireNonNull(columnId, "columnId must not be null");
+        publish(EVENT_COLUMN_DELETED, projectId, actorId, Map.of("columnId", columnId));
+    }
+
+    public void publishMemberJoined(UUID projectId, ProjectMemberResponse member, UUID actorId) {
+        Objects.requireNonNull(member, "member must not be null");
+        publish(EVENT_MEMBER_JOINED, projectId, actorId, Map.of("member", member));
+    }
+
+    public void publishMemberRemoved(UUID projectId, UUID removedUserId, UUID actorId) {
+        Objects.requireNonNull(removedUserId, "removedUserId must not be null");
+        publish(EVENT_MEMBER_REMOVED, projectId, actorId, Map.of("userId", removedUserId));
     }
 
     @PreDestroy

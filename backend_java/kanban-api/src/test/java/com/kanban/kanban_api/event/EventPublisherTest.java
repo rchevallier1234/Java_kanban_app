@@ -1,6 +1,9 @@
 package com.kanban.kanban_api.event;
 
+import com.kanban.kanban_api.model.dto.ColumnSummaryResponse;
+import com.kanban.kanban_api.model.dto.ProjectMemberResponse;
 import com.kanban.kanban_api.model.dto.TaskResponse;
+import com.kanban.kanban_api.model.enums.ProjectRole;
 import com.kanban.kanban_api.model.enums.TaskPriority;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -167,6 +170,142 @@ class EventPublisherTest {
 
         assertThatCode(() -> fullQueue.publishTaskAssigned(sampleTask(UUID.randomUUID()), null, UUID.randomUUID()))
                 .doesNotThrowAnyException();
+    }
+
+    @Test
+    void publishTaskLifecycleHelpersShouldSerializeExpectedChannelsAndPayloads() {
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        request.addHeader(EventPublisher.SOCKET_ID_HEADER, "sock-task-1");
+        request.addHeader(EventPublisher.CORRELATION_ID_HEADER, "corr-task-1");
+        RequestContextHolder.setRequestAttributes(new ServletRequestAttributes(request));
+
+        EventPublisher publisher = new EventPublisher(redis, objectMapper, Runnable::run);
+        UUID actorId = UUID.randomUUID();
+        TaskResponse task = sampleTask(UUID.randomUUID());
+
+        publisher.publishTaskCreated(task, actorId);
+        publisher.publishTaskUpdated(task, actorId);
+        publisher.publishTaskMoved(task, actorId);
+        publisher.publishTaskDeleted(task.projectId(), task.id(), actorId);
+
+        ArgumentCaptor<String> channelCaptor = ArgumentCaptor.forClass(String.class);
+        ArgumentCaptor<String> jsonCaptor = ArgumentCaptor.forClass(String.class);
+        verify(redis, times(4)).convertAndSend(channelCaptor.capture(), jsonCaptor.capture());
+
+        List<String> channels = channelCaptor.getAllValues();
+        List<String> payloads = jsonCaptor.getAllValues();
+        assertThat(channels).containsExactly(
+                "domain.events.TaskCreated",
+                "domain.events.TaskUpdated",
+                "domain.events.TaskMoved",
+                "domain.events.TaskDeleted"
+        );
+
+        for (int i = 0; i < 3; i++) {
+            JsonNode root = objectMapper.readTree(payloads.get(i));
+            assertCommonEnvelope(root, channels.get(i).substring(EventPublisher.CHANNEL_PREFIX.length()),
+                    task.projectId(), actorId, "sock-task-1", "corr-task-1");
+            assertThat(root.has("taskId")).isFalse();
+            assertThat(root.has("assigneeId")).isFalse();
+            assertThat(root.at("/payload/task/id").asString()).isEqualTo(task.id().toString());
+            assertThat(root.at("/payload/task/column_id").asString()).isEqualTo(task.columnId().toString());
+            assertThat(root.at("/payload/task/project_id").asString()).isEqualTo(task.projectId().toString());
+        }
+
+        JsonNode deletedRoot = objectMapper.readTree(payloads.get(3));
+        assertCommonEnvelope(deletedRoot, "TaskDeleted", task.projectId(), actorId, "sock-task-1", "corr-task-1");
+        assertThat(deletedRoot.has("taskId")).isFalse();
+        assertThat(deletedRoot.at("/payload/taskId").asString()).isEqualTo(task.id().toString());
+    }
+
+    @Test
+    void publishColumnAndMemberHelpersShouldSerializeExpectedChannelsAndPayloads() {
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        request.addHeader(EventPublisher.SOCKET_ID_HEADER, "sock-col-1");
+        request.addHeader(EventPublisher.CORRELATION_ID_HEADER, "corr-col-1");
+        RequestContextHolder.setRequestAttributes(new ServletRequestAttributes(request));
+
+        EventPublisher publisher = new EventPublisher(redis, objectMapper, Runnable::run);
+        UUID projectId = UUID.randomUUID();
+        UUID actorId = UUID.randomUUID();
+        Instant now = Instant.parse("2026-11-27T12:00:00Z");
+
+        ColumnSummaryResponse col1 = new ColumnSummaryResponse(UUID.randomUUID(), projectId, "To Do", 0, now);
+        ColumnSummaryResponse col2 = new ColumnSummaryResponse(UUID.randomUUID(), projectId, "Done", 1, now);
+        UUID memberId = UUID.randomUUID();
+        ProjectMemberResponse member = new ProjectMemberResponse(memberId, "member@example.com", "Member", ProjectRole.EDITOR, now);
+
+        publisher.publishColumnCreated(col1, actorId);
+        publisher.publishColumnRenamed(col1, actorId);
+        publisher.publishColumnsReordered(projectId, List.of(col2, col1), actorId);
+        publisher.publishColumnDeleted(projectId, col1.id(), actorId);
+        publisher.publishMemberJoined(projectId, member, actorId);
+        publisher.publishMemberRemoved(projectId, memberId, actorId);
+
+        ArgumentCaptor<String> channelCaptor = ArgumentCaptor.forClass(String.class);
+        ArgumentCaptor<String> jsonCaptor = ArgumentCaptor.forClass(String.class);
+        verify(redis, times(6)).convertAndSend(channelCaptor.capture(), jsonCaptor.capture());
+
+        List<String> channels = channelCaptor.getAllValues();
+        List<String> payloads = jsonCaptor.getAllValues();
+        assertThat(channels).containsExactly(
+                "domain.events.ColumnCreated",
+                "domain.events.ColumnRenamed",
+                "domain.events.ColumnsReordered",
+                "domain.events.ColumnDeleted",
+                "domain.events.MemberJoined",
+                "domain.events.MemberRemoved"
+        );
+
+        JsonNode created = objectMapper.readTree(payloads.get(0));
+        assertCommonEnvelope(created, "ColumnCreated", projectId, actorId, "sock-col-1", "corr-col-1");
+        assertThat(created.at("/payload/column/id").asString()).isEqualTo(col1.id().toString());
+        assertThat(created.at("/payload/column/project_id").asString()).isEqualTo(projectId.toString());
+        assertThat(created.at("/payload/column/order_index").asInt()).isEqualTo(0);
+
+        JsonNode renamed = objectMapper.readTree(payloads.get(1));
+        assertCommonEnvelope(renamed, "ColumnRenamed", projectId, actorId, "sock-col-1", "corr-col-1");
+        assertThat(renamed.at("/payload/column/id").asString()).isEqualTo(col1.id().toString());
+        assertThat(renamed.at("/payload/column/name").asString()).isEqualTo("To Do");
+
+        JsonNode reordered = objectMapper.readTree(payloads.get(2));
+        assertCommonEnvelope(reordered, "ColumnsReordered", projectId, actorId, "sock-col-1", "corr-col-1");
+        assertThat(reordered.at("/payload/columns").isArray()).isTrue();
+        assertThat(reordered.at("/payload/columns")).hasSize(2);
+        assertThat(reordered.at("/payload/columns/0/id").asString()).isEqualTo(col2.id().toString());
+        assertThat(reordered.at("/payload/columns/1/id").asString()).isEqualTo(col1.id().toString());
+
+        JsonNode colDeleted = objectMapper.readTree(payloads.get(3));
+        assertCommonEnvelope(colDeleted, "ColumnDeleted", projectId, actorId, "sock-col-1", "corr-col-1");
+        assertThat(colDeleted.at("/payload/columnId").asString()).isEqualTo(col1.id().toString());
+
+        JsonNode joined = objectMapper.readTree(payloads.get(4));
+        assertCommonEnvelope(joined, "MemberJoined", projectId, actorId, "sock-col-1", "corr-col-1");
+        assertThat(joined.at("/payload/member/id").asString()).isEqualTo(memberId.toString());
+        assertThat(joined.at("/payload/member/email").asString()).isEqualTo("member@example.com");
+        assertThat(joined.at("/payload/member/joined_at").asString()).isEqualTo(now.toString());
+
+        JsonNode removed = objectMapper.readTree(payloads.get(5));
+        assertCommonEnvelope(removed, "MemberRemoved", projectId, actorId, "sock-col-1", "corr-col-1");
+        assertThat(removed.at("/payload/userId").asString()).isEqualTo(memberId.toString());
+    }
+
+    private static void assertCommonEnvelope(
+            JsonNode root,
+            String expectedType,
+            UUID expectedProjectId,
+            UUID expectedActorId,
+            String expectedSocketId,
+            String expectedCorrelationId
+    ) {
+        assertThat(root.has("@class")).isFalse();
+        assertThat(root.get("type").asString()).isEqualTo(expectedType);
+        assertThat(UUID.fromString(root.get("eventId").asString())).isNotNull();
+        assertThat(root.get("correlationId").asString()).isEqualTo(expectedCorrelationId);
+        assertThat(root.get("projectId").asString()).isEqualTo(expectedProjectId.toString());
+        assertThat(root.get("actorId").asString()).isEqualTo(expectedActorId.toString());
+        assertThat(root.get("socketId").asString()).isEqualTo(expectedSocketId);
+        assertThat(Instant.parse(root.get("occurredAt").asString())).isNotNull();
     }
 
     private static TaskResponse sampleTask(UUID assigneeId) {

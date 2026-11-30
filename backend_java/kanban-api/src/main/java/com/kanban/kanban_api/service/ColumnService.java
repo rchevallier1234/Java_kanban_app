@@ -1,5 +1,6 @@
 package com.kanban.kanban_api.service;
 
+import com.kanban.kanban_api.event.EventPublisher;
 import com.kanban.kanban_api.exception.ColumnNotEmptyException;
 import com.kanban.kanban_api.exception.ColumnNotFoundException;
 import com.kanban.kanban_api.exception.InvalidColumnException;
@@ -38,17 +39,20 @@ public class ColumnService {
     private final ProjectRepository projectRepository;
     private final TaskRepository taskRepository;
     private final ColumnMapper columnMapper;
+    private final EventPublisher eventPublisher;
 
     public ColumnService(
             BoardColumnRepository boardColumnRepository,
             ProjectRepository projectRepository,
             TaskRepository taskRepository,
-            ColumnMapper columnMapper
+            ColumnMapper columnMapper,
+            EventPublisher eventPublisher
     ) {
         this.boardColumnRepository = boardColumnRepository;
         this.projectRepository = projectRepository;
         this.taskRepository = taskRepository;
         this.columnMapper = columnMapper;
+        this.eventPublisher = eventPublisher;
     }
 
     @Transactional
@@ -69,8 +73,10 @@ public class ColumnService {
                         .orElse(0);
 
         BoardColumn savedColumn = boardColumnRepository.saveAndFlush(new BoardColumn(project, name, orderIndex));
+        ColumnSummaryResponse response = columnMapper.toSummaryResponse(savedColumn, projectId);
         log.info("Column created: columnId={}, projectId={}, userId={}", savedColumn.getId(), projectId, userId);
-        return columnMapper.toSummaryResponse(savedColumn, projectId);
+        eventPublisher.publishColumnCreated(response, userId);
+        return response;
     }
 
     @Transactional
@@ -82,8 +88,10 @@ public class ColumnService {
 
         column.setName(name);
         BoardColumn updatedColumn = boardColumnRepository.saveAndFlush(column);
+        ColumnSummaryResponse response = columnMapper.toSummaryResponse(updatedColumn);
         log.info("Column renamed: columnId={}, userId={}", columnId, userId);
-        return columnMapper.toSummaryResponse(updatedColumn);
+        eventPublisher.publishColumnRenamed(response, userId);
+        return response;
     }
 
     @Transactional
@@ -137,6 +145,7 @@ public class ColumnService {
                 .toList();
 
         log.info("Columns reordered: projectId={}, userId={}, count={}", projectId, userId, reordered.size());
+        eventPublisher.publishColumnsReordered(projectId, reordered, userId);
         return reordered;
     }
 
@@ -170,6 +179,7 @@ public class ColumnService {
         boardColumnRepository.delete(column);
         boardColumnRepository.flush();
         log.info("Column deleted: columnId={}, userId={}", columnId, userId);
+        eventPublisher.publishColumnDeleted(projectId, columnId, userId);
     }
 
     private String validateName(String rawName) {
