@@ -46,7 +46,7 @@ The application will systematically implement and maintain compliance with RGAA 
    - Decorative icons must be hidden from screen readers using `aria-hidden="true"`.
 
 5. **Legal Compliance & Declaration**:
-   - A dedicated accessibility statement page ([`accessibilite.html`](file:///d:/epi/tempo/G-ING-900-PAR-9-1-legacy-13/frontend/static/accessibilite.html)) is published.
+   - A dedicated accessibility statement page ([`accessibilite.html`](../../frontend/static/accessibilite.html)) is published.
    - All footers link to this statement with the mandatory legal mention: *"Accessibilité : partiellement conforme (RGAA 4.1)"*.
 
 6. **Audit & Testing Tooling**:

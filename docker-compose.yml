@@ -2,7 +2,6 @@ services:
   frontend:
     build:
       context: ./frontend
-    image: legacyepitechacr13.azurecr.io/frontend:latest
     ports:
       - "80:80"
       - "443:443"
@@ -35,7 +34,6 @@ services:
   backend:
     build:
       context: ./backend_java/kanban-api
-    image: legacyepitechacr13.azurecr.io/backend:latest
     environment:
       SERVER_PORT: 3000
       SPRING_APPLICATION_NAME: backend
@@ -48,12 +46,9 @@ services:
       SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
       SPRING_DATA_REDIS_HOST: redis
       SPRING_DATA_REDIS_PORT: 6379
-      SPRING_MAIL_HOST: ${SMTP_HOST:-mailpit}
-      SPRING_MAIL_PORT: ${SMTP_PORT:-1025}
-      SPRING_MAIL_USERNAME: ${SMTP_USER:-}
-      SPRING_MAIL_PASSWORD: ${SMTP_PASSWORD:-}
       MANAGEMENT_OPENTELEMETRY_OTLP_ENDPOINT: http://otel-collector:4318
       MANAGEMENT_OTLP_METRICS_EXPORT_URL: http://otel-collector:4318/v1/metrics
+      MANAGEMENT_TRACING_SAMPLING_PROBABILITY: ${OTEL_TRACING_SAMPLING_PROBABILITY:-1.0}
     healthcheck:
       test: [ "CMD", "wget", "-q", "--spider", "http://127.0.0.1:3000/actuator/health" ]
       interval: 10s
@@ -65,16 +60,8 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
-      mailpit:
-        condition: service_started
       otel-collector:
         condition: service_started
-    restart: unless-stopped
-
-  mailpit:
-    image: axllent/mailpit:latest
-    ports:
-      - "8025:8025"
     restart: unless-stopped
 
   postgres:

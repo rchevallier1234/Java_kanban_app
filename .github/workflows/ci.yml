@@ -5,8 +5,6 @@ on:
   pull_request:
   workflow_dispatch:
 
-# Epitech org runners: GitHub-hosted labels like ubuntu-latest hit budget limits.
-# Use self-hosted runners as instructed.
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
@@ -16,23 +14,12 @@ defaults:
     shell: bash
 
 jobs:
-  lint:
-    name: Lint
-    runs-on: self-hosted
+  backend-test:
+    name: Backend Test
+    runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
-      - uses: ./.github/actions/setup-node
-      - name: Run ESLint frontend
-        run: npm run lint --prefix frontend
-
-  test:
-    name: Test
-    runs-on: self-hosted
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v4
-      - uses: ./.github/actions/setup-node
       - name: Set up JDK 25
         uses: actions/setup-java@v4
         with:
@@ -40,113 +27,36 @@ jobs:
           java-version: '25'
           cache: maven
           cache-dependency-path: backend_java/kanban-api/pom.xml
-      - name: Run frontend tests
-        run: npm test --prefix frontend
       - name: Run Java backend tests
         working-directory: backend_java/kanban-api
         run: chmod +x mvnw && ./mvnw test -B
 
-  security:
-    name: Security Audit
-    runs-on: self-hosted
+  frontend-lint:
+    name: Frontend Lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup-node
+      - name: Run ESLint frontend
+        run: npm run lint --prefix frontend
+
+  frontend-test:
+    name: Frontend Test
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup-node
+      - name: Run frontend tests
+        run: npm test --prefix frontend
+
+  frontend-security:
+    name: Frontend Security Audit
+    runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/setup-node
       - name: Audit frontend dependencies
         run: npm audit --audit-level=moderate --prefix frontend
-
-  # TODO: Re-enable deploy job when ready to deploy the Java backend + PostgreSQL stack
-  # deploy:
-  #   name: Deploy to Azure VM
-  #   runs-on: self-hosted
-  #   needs: [lint, test, security]
-  #   if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
-  #   timeout-minutes: 15
-  #   permissions:
-  #     id-token: write
-  #     contents: read
-  #   steps:
-  #     - uses: actions/checkout@v4
-  #
-  #     - name: Setup Azure CLI (Ephemeral)
-  #       run: |
-  #         set -euo pipefail
-  #         VENV_PATH="$RUNNER_TEMP/azure-cli-venv"
-  #
-  #         python3 -m venv --without-pip "$VENV_PATH"
-  #         curl -sS https://bootstrap.pypa.io/get-pip.py | "$VENV_PATH/bin/python3"
-  #         "$VENV_PATH/bin/pip" install --no-cache-dir azure-cli
-  #
-  #         echo "$VENV_PATH/bin" >> $GITHUB_PATH
-  #
-  #     - name: Azure Login (OIDC)
-  #       uses: azure/login@v2
-  #       with:
-  #         client-id: ${{ secrets.AZURE_CLIENT_ID }}
-  #         tenant-id: ${{ secrets.AZURE_TENANT_ID }}
-  #         subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
-  #
-  #     - name: Build and Push Images to ACR
-  #       run: |
-  #         az acr login --name ${{ secrets.ACR_NAME }}
-  #         docker build -t ${{ secrets.ACR_NAME }}.azurecr.io/backend:latest ./backend_java/kanban-api
-  #         docker build -t ${{ secrets.ACR_NAME }}.azurecr.io/frontend:latest ./frontend
-  #         docker push ${{ secrets.ACR_NAME }}.azurecr.io/backend:latest
-  #         docker push ${{ secrets.ACR_NAME }}.azurecr.io/frontend:latest
-  #
-  #     - name: Deploy via Run Command
-  #       run: |
-  #         set -euo pipefail
-  #
-  #         BUNDLE_B64=$(tar -czf - docker-compose.yml observability certbot | base64 -w 0)
-  #         ACR_TOKEN=$(az acr login --name "${{ secrets.ACR_NAME }}" --expose-token --query accessToken -o tsv)
-  #
-  #         az vm run-command invoke \
-  #           --resource-group "${{ secrets.AZURE_RESOURCE_GROUP }}" \
-  #           --name "${{ secrets.AZURE_VM_NAME }}" \
-  #           --command-id 'RunShellScript' \
-  #           --scripts \
-  #             "#!/bin/bash" \
-  #             "set -e" \
-  #             "mkdir -p /opt/app" \
-  #             "rm -rf /opt/app/certbot" \
-  #             "echo '$BUNDLE_B64' | base64 -d | tar -xzf - -C /opt/app" \
-  #             "cd /opt/app" \
-  #             "echo '$ACR_TOKEN' | docker login ${{ secrets.ACR_NAME }}.azurecr.io -u 00000000-0000-0000-0000-000000000000 --password-stdin" \
-  #             "docker compose pull" \
-  #             "docker compose up -d postgres" \
-  #             "docker compose up -d --no-build --remove-orphans" \
-  #             "docker image prune -af --filter 'until=24h'"
-  #
-  #     - name: Cleanup Azure CLI
-  #       if: always()
-  #       run: |
-  #         rm -rf "$RUNNER_TEMP/azure-cli-venv"
-
-  notify:
-    name: Notify Failure (Discord)
-    runs-on: self-hosted
-    needs: [lint, test, security]
-    if: failure()
-    timeout-minutes: 5
-    steps:
-      - name: Send Discord notification
-        run: |
-          curl -H "Content-Type: application/json" \
-            -d '{
-              "embeds": [{
-                "title": "❌ CI/CD Pipeline Failed",
-                "color": 15158332,
-                "fields": [
-                  { "name": "Repository", "value": "${{ github.repository }}", "inline": true },
-                  { "name": "Branch", "value": "${{ github.ref_name }}", "inline": true },
-                  { "name": "Triggered by", "value": "${{ github.actor }}", "inline": true },
-                  { "name": "Commit", "value": "[`${{ github.sha }}`](${{ github.server_url }}/${{ github.repository }}/commit/${{ github.sha }})", "inline": false }
-                ],
-                "url": "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}",
-                "timestamp": "'"$(date -u +%Y-%m-%dT%H:%M:%SZ)"'"
-              }]
-            }' \
-            "${{ secrets.DISCORD_WEBHOOK }}"
-
