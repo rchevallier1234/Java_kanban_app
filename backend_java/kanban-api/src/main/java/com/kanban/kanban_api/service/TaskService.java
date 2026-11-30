@@ -1,5 +1,6 @@
 package com.kanban.kanban_api.service;
 
+import com.kanban.kanban_api.event.EventPublisher;
 import com.kanban.kanban_api.exception.ColumnNotFoundException;
 import com.kanban.kanban_api.exception.InvalidTaskException;
 import com.kanban.kanban_api.exception.ProjectNotFoundException;
@@ -49,6 +50,7 @@ public class TaskService {
     private final ProjectMemberRepository projectMemberRepository;
     private final UserRepository userRepository;
     private final TaskMapper taskMapper;
+    private final EventPublisher eventPublisher;
 
     public TaskService(
             TaskRepository taskRepository,
@@ -56,7 +58,8 @@ public class TaskService {
             BoardColumnRepository boardColumnRepository,
             ProjectMemberRepository projectMemberRepository,
             UserRepository userRepository,
-            TaskMapper taskMapper
+            TaskMapper taskMapper,
+            EventPublisher eventPublisher
     ) {
         this.taskRepository = taskRepository;
         this.projectRepository = projectRepository;
@@ -64,6 +67,7 @@ public class TaskService {
         this.projectMemberRepository = projectMemberRepository;
         this.userRepository = userRepository;
         this.taskMapper = taskMapper;
+        this.eventPublisher = eventPublisher;
     }
 
     @Transactional
@@ -86,9 +90,15 @@ public class TaskService {
                 assignee
         );
         Task savedTask = taskRepository.saveAndFlush(task);
+        TaskResponse response = taskMapper.toResponse(savedTask, projectId);
 
         log.info("Task created: taskId={}, projectId={}, userId={}", savedTask.getId(), projectId, userId);
-        return taskMapper.toResponse(savedTask, projectId);
+
+        if (response.assignedTo() != null) {
+            eventPublisher.publishTaskAssigned(response, null, userId);
+        }
+
+        return response;
     }
 
     @Transactional
@@ -97,6 +107,8 @@ public class TaskService {
 
         Task task = taskRepository.findByIdAccessibleByUserId(taskId, userId)
                 .orElseThrow(TaskNotFoundException::new);
+
+        UUID previousAssigneeId = task.getAssignedTo() != null ? task.getAssignedTo().getId() : null;
 
         TaskPriority priority = request.priority().isPresent()
                 ? Objects.requireNonNullElse(request.priority().get(), TaskPriority.MEDIUM)
@@ -125,8 +137,15 @@ public class TaskService {
         }
 
         Task updatedTask = taskRepository.saveAndFlush(task);
+        TaskResponse response = taskMapper.toResponse(updatedTask);
         log.info("Task updated: taskId={}, userId={}", taskId, userId);
-        return taskMapper.toResponse(updatedTask);
+
+        if (request.assignedTo().isPresent()
+                && !Objects.equals(previousAssigneeId, response.assignedTo())) {
+            eventPublisher.publishTaskAssigned(response, previousAssigneeId, userId);
+        }
+
+        return response;
     }
 
     @Transactional
