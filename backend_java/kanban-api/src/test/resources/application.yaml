@@ -4,6 +4,14 @@ springdoc:
   swagger-ui:
     enabled: true
 
+management:
+  opentelemetry:
+    enabled: false
+  otlp:
+    metrics:
+      export:
+        enabled: false
+
 app:
   jwt:
     secret: test-jwt-secret-key-with-at-least-32-bytes
