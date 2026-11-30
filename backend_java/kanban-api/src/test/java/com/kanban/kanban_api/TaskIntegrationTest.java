@@ -1,6 +1,8 @@
 package com.kanban.kanban_api;
 
 import com.jayway.jsonpath.JsonPath;
+import com.kanban.kanban_api.event.EventPublisher;
+import com.kanban.kanban_api.mapper.TaskMapper;
 import com.kanban.kanban_api.model.entity.BoardColumn;
 import com.kanban.kanban_api.model.entity.Project;
 import com.kanban.kanban_api.model.entity.ProjectMember;
@@ -14,18 +16,32 @@ import jakarta.servlet.http.Cookie;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.data.redis.health.DataRedisHealthIndicator;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.context.ApplicationContext;
 import org.springframework.context.annotation.Import;
+import org.springframework.data.redis.connection.RedisConnectionFactory;
+import org.springframework.data.redis.listener.ChannelTopic;
+import org.springframework.data.redis.listener.RedisMessageListenerContainer;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
+import org.springframework.transaction.support.TransactionTemplate;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 
+import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.BlockingQueue;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.hasSize;
@@ -58,6 +74,24 @@ class TaskIntegrationTest {
 
     @Autowired
     private ProjectMemberRepository projectMemberRepository;
+
+    @Autowired
+    private RedisConnectionFactory redisConnectionFactory;
+
+    @Autowired
+    private ObjectMapper objectMapper;
+
+    @Autowired
+    private ApplicationContext applicationContext;
+
+    @Autowired
+    private EventPublisher eventPublisher;
+
+    @Autowired
+    private TransactionTemplate transactionTemplate;
+
+    @Autowired
+    private TaskMapper taskMapper;
 
     @BeforeEach
     void cleanUp() {
@@ -527,6 +561,423 @@ class TaskIntegrationTest {
                 .andExpect(jsonPath("$.error").value("Task not found"));
 
         assertThat(taskRepository.findById(taskId).orElseThrow().getColumn().getId()).isEqualTo(doneCol.getId());
+    }
+
+    @Test
+    void taskAssignmentShouldPublishTaskAssignedEventsToRedisAfterCommit() throws Exception {
+        Cookie ownerCookie = registerAndLogin("owner-redis@example.com", "LongPassword1234!");
+        Cookie editorCookie = registerAndLogin("editor-redis@example.com", "LongPassword1234!");
+        Cookie outsiderCookie = registerAndLogin("outsider-redis@example.com", "LongPassword1234!");
+
+        var owner = userRepository.findByEmail("owner-redis@example.com").orElseThrow();
+        var editor = userRepository.findByEmail("editor-redis@example.com").orElseThrow();
+        var outsider = userRepository.findByEmail("outsider-redis@example.com").orElseThrow();
+
+        UUID projectId = createProject(ownerCookie, "Redis Event Board");
+        Project persistedProject = projectRepository.findById(projectId).orElseThrow();
+        projectMemberRepository.save(new ProjectMember(persistedProject, editor, ProjectRole.EDITOR));
+
+        BlockingQueue<String> receivedMessages = new LinkedBlockingQueue<>();
+        RedisMessageListenerContainer container = new RedisMessageListenerContainer();
+        container.setConnectionFactory(redisConnectionFactory);
+        container.addMessageListener(
+                (message, pattern) -> receivedMessages.offer(new String(message.getBody(), StandardCharsets.UTF_8)),
+                ChannelTopic.of(EventPublisher.CHANNEL_PREFIX + "TaskAssigned")
+        );
+        container.afterPropertiesSet();
+        container.start();
+
+        try {
+            long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+            while (!container.isListening() && System.nanoTime() < deadline) {
+                Thread.sleep(25);
+            }
+            assertThat(container.isListening()).isTrue();
+
+            // 1. Create unassigned task -> no TaskAssigned event published
+            mockMvc.perform(post("/api/projects/{projectId}/tasks", projectId)
+                            .cookie(ownerCookie)
+                            .header("Sec-Fetch-Site", "same-origin")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("""
+                                    {
+                                      "title": "Unassigned task"
+                                    }
+                                    """))
+                    .andExpect(status().isCreated());
+            assertThat(receivedMessages.poll(200, TimeUnit.MILLISECONDS)).isNull();
+
+            // 2. Create assigned task -> TaskAssigned published with request context headers
+            MvcResult createdResult = mockMvc.perform(post("/api/projects/{projectId}/tasks", projectId)
+                            .cookie(ownerCookie)
+                            .header("Sec-Fetch-Site", "same-origin")
+                            .header(EventPublisher.SOCKET_ID_HEADER, "sock-int-1")
+                            .header(EventPublisher.CORRELATION_ID_HEADER, "corr-int-1")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("""
+                                    {
+                                      "title": "Assigned task",
+                                      "assignedTo": "%s"
+                                    }
+                                    """.formatted(editor.getId())))
+                    .andExpect(status().isCreated())
+                    .andReturn();
+
+            UUID taskId = UUID.fromString(JsonPath.read(createdResult.getResponse().getContentAsString(), "$.id"));
+            String createPayload = receivedMessages.poll(5, TimeUnit.SECONDS);
+            assertThat(createPayload).isNotNull();
+
+            JsonNode createEvent = objectMapper.readTree(createPayload);
+            assertThat(createEvent.has("@class")).isFalse();
+            assertThat(createEvent.get("type").asString()).isEqualTo("TaskAssigned");
+            assertThat(UUID.fromString(createEvent.get("eventId").asString())).isNotNull();
+            assertThat(createEvent.get("correlationId").asString()).isEqualTo("corr-int-1");
+            assertThat(createEvent.get("socketId").asString()).isEqualTo("sock-int-1");
+            assertThat(createEvent.get("projectId").asString()).isEqualTo(projectId.toString());
+            assertThat(createEvent.get("actorId").asString()).isEqualTo(owner.getId().toString());
+            assertThat(createEvent.get("taskId").asString()).isEqualTo(taskId.toString());
+            assertThat(createEvent.get("assigneeId").asString()).isEqualTo(editor.getId().toString());
+            assertThat(createEvent.get("assignedBy").asString()).isEqualTo(owner.getId().toString());
+            assertThat(createEvent.has("previousAssigneeId")).isTrue();
+            assertThat(createEvent.get("previousAssigneeId").isNull()).isTrue();
+            assertThat(Instant.parse(createEvent.get("occurredAt").asString())).isNotNull();
+            assertThat(createEvent.at("/payload/task/id").asString()).isEqualTo(taskId.toString());
+            assertThat(createEvent.at("/payload/task/title").asString()).isEqualTo("Assigned task");
+            assertThat(createEvent.at("/payload/task/assigned_to").asString()).isEqualTo(editor.getId().toString());
+
+            // 3. Patch title only or resend unchanged assignee -> no TaskAssigned event published
+            mockMvc.perform(patch("/api/tasks/{id}", taskId)
+                            .cookie(ownerCookie)
+                            .header("Sec-Fetch-Site", "same-origin")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("""
+                                    {
+                                      "title": "Renamed assigned task"
+                                    }
+                                    """))
+                    .andExpect(status().isOk());
+
+            mockMvc.perform(patch("/api/tasks/{id}", taskId)
+                            .cookie(ownerCookie)
+                            .header("Sec-Fetch-Site", "same-origin")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("""
+                                    {
+                                      "title": "Edited with unchanged assignee",
+                                      "assignedTo": "%s"
+                                    }
+                                    """.formatted(editor.getId())))
+                    .andExpect(status().isOk());
+            assertThat(receivedMessages.poll(200, TimeUnit.MILLISECONDS)).isNull();
+
+            // 4. Patch reassigned using snake_case alias -> previousAssigneeId is editor, assigneeId is owner
+            mockMvc.perform(patch("/api/tasks/{id}", taskId)
+                            .cookie(editorCookie)
+                            .header("Sec-Fetch-Site", "same-origin")
+                            .header(EventPublisher.SOCKET_ID_HEADER, "sock-int-2")
+                            .header(EventPublisher.CORRELATION_ID_HEADER, "corr-int-2")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("""
+                                    {
+                                      "assigned_to": "%s"
+                                    }
+                                    """.formatted(owner.getId())))
+                    .andExpect(status().isOk());
+
+            String reassignPayload = receivedMessages.poll(5, TimeUnit.SECONDS);
+            assertThat(reassignPayload).isNotNull();
+
+            JsonNode reassignEvent = objectMapper.readTree(reassignPayload);
+            assertThat(reassignEvent.get("type").asString()).isEqualTo("TaskAssigned");
+            assertThat(reassignEvent.get("correlationId").asString()).isEqualTo("corr-int-2");
+            assertThat(reassignEvent.get("socketId").asString()).isEqualTo("sock-int-2");
+            assertThat(reassignEvent.get("actorId").asString()).isEqualTo(editor.getId().toString());
+            assertThat(reassignEvent.get("assignedBy").asString()).isEqualTo(editor.getId().toString());
+            assertThat(reassignEvent.get("previousAssigneeId").asString()).isEqualTo(editor.getId().toString());
+            assertThat(reassignEvent.get("assigneeId").asString()).isEqualTo(owner.getId().toString());
+            assertThat(reassignEvent.at("/payload/task/assigned_to").asString()).isEqualTo(owner.getId().toString());
+
+            // 5. Patch unassignment (assignedTo: null) with unsafe/oversized headers -> sanitized & published
+            mockMvc.perform(patch("/api/tasks/{id}", taskId)
+                            .cookie(ownerCookie)
+                            .header("Sec-Fetch-Site", "same-origin")
+                            .header(EventPublisher.SOCKET_ID_HEADER, "bad socket id")
+                            .header(EventPublisher.CORRELATION_ID_HEADER, "x".repeat(129))
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("""
+                                    {
+                                      "assignedTo": null
+                                    }
+                                    """))
+                    .andExpect(status().isOk());
+
+            String unassignPayload = receivedMessages.poll(5, TimeUnit.SECONDS);
+            assertThat(unassignPayload).isNotNull();
+
+            JsonNode unassignEvent = objectMapper.readTree(unassignPayload);
+            assertThat(unassignEvent.get("type").asString()).isEqualTo("TaskAssigned");
+            assertThat(UUID.fromString(unassignEvent.get("correlationId").asString())).isNotNull();
+            assertThat(unassignEvent.has("socketId")).isTrue();
+            assertThat(unassignEvent.get("socketId").isNull()).isTrue();
+            assertThat(unassignEvent.get("previousAssigneeId").asString()).isEqualTo(owner.getId().toString());
+            assertThat(unassignEvent.has("assigneeId")).isTrue();
+            assertThat(unassignEvent.get("assigneeId").isNull()).isTrue();
+
+            // 5b. Resending assignedTo: null on an already unassigned task publishes nothing
+            mockMvc.perform(patch("/api/tasks/{id}", taskId)
+                            .cookie(ownerCookie)
+                            .header("Sec-Fetch-Site", "same-origin")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("""
+                                    {
+                                      "title": "Still unassigned",
+                                      "assignedTo": null
+                                    }
+                                    """))
+                    .andExpect(status().isOk());
+            assertThat(receivedMessages.poll(200, TimeUnit.MILLISECONDS)).isNull();
+
+            // 6. Rejected requests (400 / 404) and rolled-back DB transactions publish nothing
+            mockMvc.perform(patch("/api/tasks/{id}", taskId)
+                            .cookie(ownerCookie)
+                            .header("Sec-Fetch-Site", "same-origin")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("""
+                                    {
+                                      "assignedTo": "%s"
+                                    }
+                                    """.formatted(outsider.getId())))
+                    .andExpect(status().isBadRequest());
+
+            mockMvc.perform(patch("/api/tasks/{id}", taskId)
+                            .cookie(outsiderCookie)
+                            .header("Sec-Fetch-Site", "same-origin")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("""
+                                    {
+                                      "assignedTo": "%s"
+                                    }
+                                    """.formatted(owner.getId())))
+                    .andExpect(status().isNotFound());
+
+            transactionTemplate.executeWithoutResult(status -> {
+                var persistedTask = taskRepository.findByIdAccessibleByUserId(taskId, owner.getId()).orElseThrow();
+                eventPublisher.publishTaskAssigned(taskMapper.toResponse(persistedTask), null, owner.getId());
+                status.setRollbackOnly();
+            });
+
+            assertThat(receivedMessages.poll(200, TimeUnit.MILLISECONDS)).isNull();
+
+            // 7. Redis health indicator is disabled so Redis outages never fail /actuator/health
+            assertThat(applicationContext.getBeansOfType(DataRedisHealthIndicator.class)).isEmpty();
+            mockMvc.perform(get("/actuator/health"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.status").value("UP"));
+        } finally {
+            container.stop();
+            container.destroy();
+        }
+    }
+
+    @Test
+    void taskLifecycleShouldPublishBoardEventsToRedisAfterCommit() throws Exception {
+        Cookie ownerCookie = registerAndLogin("owner-task-events@example.com", "LongPassword1234!");
+        Cookie editorCookie = registerAndLogin("editor-task-events@example.com", "LongPassword1234!");
+        Cookie outsiderCookie = registerAndLogin("outsider-task-events@example.com", "LongPassword1234!");
+
+        var owner = userRepository.findByEmail("owner-task-events@example.com").orElseThrow();
+        var editor = userRepository.findByEmail("editor-task-events@example.com").orElseThrow();
+
+        UUID projectId = createProject(ownerCookie, "Task Lifecycle Events");
+        Project persistedProject = projectRepository.findById(projectId).orElseThrow();
+        projectMemberRepository.save(new ProjectMember(persistedProject, editor, ProjectRole.EDITOR));
+
+        List<BoardColumn> columns = boardColumnRepository.findByProjectIdOrderByOrderIndexAsc(projectId);
+        BoardColumn todoCol = columns.get(0);
+        BoardColumn inProgressCol = columns.get(1);
+
+        record RedisMessage(String channel, String body) {}
+        BlockingQueue<RedisMessage> receivedMessages = new LinkedBlockingQueue<>();
+        RedisMessageListenerContainer container = new RedisMessageListenerContainer();
+        container.setConnectionFactory(redisConnectionFactory);
+        container.addMessageListener(
+                (message, pattern) -> receivedMessages.offer(new RedisMessage(
+                        new String(message.getChannel(), StandardCharsets.UTF_8),
+                        new String(message.getBody(), StandardCharsets.UTF_8)
+                )),
+                List.of(
+                        ChannelTopic.of(EventPublisher.CHANNEL_PREFIX + EventPublisher.EVENT_TASK_CREATED),
+                        ChannelTopic.of(EventPublisher.CHANNEL_PREFIX + EventPublisher.EVENT_TASK_UPDATED),
+                        ChannelTopic.of(EventPublisher.CHANNEL_PREFIX + EventPublisher.EVENT_TASK_MOVED),
+                        ChannelTopic.of(EventPublisher.CHANNEL_PREFIX + EventPublisher.EVENT_TASK_DELETED),
+                        ChannelTopic.of(EventPublisher.CHANNEL_PREFIX + EventPublisher.EVENT_TASK_ASSIGNED)
+                )
+        );
+        container.afterPropertiesSet();
+        container.start();
+
+        try {
+            long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+            while (!container.isListening() && System.nanoTime() < deadline) {
+                Thread.sleep(25);
+            }
+            assertThat(container.isListening()).isTrue();
+
+            // 1. Create unassigned task -> emits TaskCreated only
+            MvcResult unassignedResult = mockMvc.perform(post("/api/projects/{projectId}/tasks", projectId)
+                            .cookie(ownerCookie)
+                            .header("Sec-Fetch-Site", "same-origin")
+                            .header(EventPublisher.SOCKET_ID_HEADER, "sock-task-1")
+                            .header(EventPublisher.CORRELATION_ID_HEADER, "corr-task-1")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("""
+                                    {
+                                      "title": "Unassigned task"
+                                    }
+                                    """))
+                    .andExpect(status().isCreated())
+                    .andReturn();
+            UUID unassignedTaskId = UUID.fromString(JsonPath.read(unassignedResult.getResponse().getContentAsString(), "$.id"));
+
+            RedisMessage createdMsg = receivedMessages.poll(5, TimeUnit.SECONDS);
+            assertThat(createdMsg).isNotNull();
+            assertThat(createdMsg.channel()).isEqualTo("domain.events.TaskCreated");
+            JsonNode createdEvent = objectMapper.readTree(createdMsg.body());
+            assertThat(createdEvent.has("@class")).isFalse();
+            assertThat(createdEvent.get("type").asString()).isEqualTo("TaskCreated");
+            assertThat(createdEvent.get("correlationId").asString()).isEqualTo("corr-task-1");
+            assertThat(createdEvent.get("socketId").asString()).isEqualTo("sock-task-1");
+            assertThat(createdEvent.get("projectId").asString()).isEqualTo(projectId.toString());
+            assertThat(createdEvent.get("actorId").asString()).isEqualTo(owner.getId().toString());
+            assertThat(createdEvent.at("/payload/task/id").asString()).isEqualTo(unassignedTaskId.toString());
+            assertThat(createdEvent.at("/payload/task/column_id").asString()).isEqualTo(todoCol.getId().toString());
+            assertThat(receivedMessages.poll(200, TimeUnit.MILLISECONDS)).isNull();
+
+            // 2. Create assigned task without explicit X-Correlation-ID -> emits TaskCreated & TaskAssigned with shared correlationId
+            MvcResult assignedResult = mockMvc.perform(post("/api/projects/{projectId}/tasks", projectId)
+                            .cookie(ownerCookie)
+                            .header("Sec-Fetch-Site", "same-origin")
+                            .header(EventPublisher.SOCKET_ID_HEADER, "sock-task-2")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("""
+                                    {
+                                      "title": "Assigned task",
+                                      "assignedTo": "%s"
+                                    }
+                                    """.formatted(editor.getId())))
+                    .andExpect(status().isCreated())
+                    .andReturn();
+            UUID assignedTaskId = UUID.fromString(JsonPath.read(assignedResult.getResponse().getContentAsString(), "$.id"));
+
+            Map<String, JsonNode> assignedPair = new HashMap<>();
+            for (int i = 0; i < 2; i++) {
+                RedisMessage msg = receivedMessages.poll(5, TimeUnit.SECONDS);
+                assertThat(msg).isNotNull();
+                JsonNode node = objectMapper.readTree(msg.body());
+                assignedPair.put(msg.channel(), node);
+            }
+            assertThat(assignedPair).containsKeys("domain.events.TaskCreated", "domain.events.TaskAssigned");
+            JsonNode pairCreated = assignedPair.get("domain.events.TaskCreated");
+            JsonNode pairAssigned = assignedPair.get("domain.events.TaskAssigned");
+            assertThat(UUID.fromString(pairCreated.get("correlationId").asString())).isNotNull();
+            assertThat(pairAssigned.get("correlationId").asString()).isEqualTo(pairCreated.get("correlationId").asString());
+            assertThat(pairCreated.at("/payload/task/id").asString()).isEqualTo(assignedTaskId.toString());
+            assertThat(pairAssigned.get("assigneeId").asString()).isEqualTo(editor.getId().toString());
+
+            // 3. Patch task -> emits TaskUpdated
+            mockMvc.perform(patch("/api/tasks/{id}", unassignedTaskId)
+                            .cookie(editorCookie)
+                            .header("Sec-Fetch-Site", "same-origin")
+                            .header(EventPublisher.SOCKET_ID_HEADER, "sock-task-3")
+                            .header(EventPublisher.CORRELATION_ID_HEADER, "corr-task-3")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("""
+                                    {
+                                      "title": "Updated task title"
+                                    }
+                                    """))
+                    .andExpect(status().isOk());
+
+            RedisMessage updatedMsg = receivedMessages.poll(5, TimeUnit.SECONDS);
+            assertThat(updatedMsg).isNotNull();
+            assertThat(updatedMsg.channel()).isEqualTo("domain.events.TaskUpdated");
+            JsonNode updatedEvent = objectMapper.readTree(updatedMsg.body());
+            assertThat(updatedEvent.get("type").asString()).isEqualTo("TaskUpdated");
+            assertThat(updatedEvent.get("actorId").asString()).isEqualTo(editor.getId().toString());
+            assertThat(updatedEvent.get("correlationId").asString()).isEqualTo("corr-task-3");
+            assertThat(updatedEvent.get("socketId").asString()).isEqualTo("sock-task-3");
+            assertThat(updatedEvent.at("/payload/task/title").asString()).isEqualTo("Updated task title");
+            assertThat(receivedMessages.poll(200, TimeUnit.MILLISECONDS)).isNull();
+
+            // 4. Move task -> emits TaskMoved
+            mockMvc.perform(patch("/api/tasks/{id}/status", unassignedTaskId)
+                            .cookie(editorCookie)
+                            .header("Sec-Fetch-Site", "same-origin")
+                            .header(EventPublisher.SOCKET_ID_HEADER, "sock-task-4")
+                            .header(EventPublisher.CORRELATION_ID_HEADER, "corr-task-4")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("""
+                                    {
+                                      "columnId": "%s"
+                                    }
+                                    """.formatted(inProgressCol.getId())))
+                    .andExpect(status().isOk());
+
+            RedisMessage movedMsg = receivedMessages.poll(5, TimeUnit.SECONDS);
+            assertThat(movedMsg).isNotNull();
+            assertThat(movedMsg.channel()).isEqualTo("domain.events.TaskMoved");
+            JsonNode movedEvent = objectMapper.readTree(movedMsg.body());
+            assertThat(movedEvent.get("type").asString()).isEqualTo("TaskMoved");
+            assertThat(movedEvent.get("projectId").asString()).isEqualTo(projectId.toString());
+            assertThat(movedEvent.get("actorId").asString()).isEqualTo(editor.getId().toString());
+            assertThat(movedEvent.at("/payload/task/id").asString()).isEqualTo(unassignedTaskId.toString());
+            assertThat(movedEvent.at("/payload/task/column_id").asString()).isEqualTo(inProgressCol.getId().toString());
+
+            // 5. Delete task -> emits TaskDeleted
+            mockMvc.perform(delete("/api/tasks/{id}", unassignedTaskId)
+                            .cookie(ownerCookie)
+                            .header("Sec-Fetch-Site", "same-origin")
+                            .header(EventPublisher.SOCKET_ID_HEADER, "sock-task-5")
+                            .header(EventPublisher.CORRELATION_ID_HEADER, "corr-task-5"))
+                    .andExpect(status().isNoContent());
+
+            RedisMessage deletedMsg = receivedMessages.poll(5, TimeUnit.SECONDS);
+            assertThat(deletedMsg).isNotNull();
+            assertThat(deletedMsg.channel()).isEqualTo("domain.events.TaskDeleted");
+            JsonNode deletedEvent = objectMapper.readTree(deletedMsg.body());
+            assertThat(deletedEvent.get("type").asString()).isEqualTo("TaskDeleted");
+            assertThat(deletedEvent.get("projectId").asString()).isEqualTo(projectId.toString());
+            assertThat(deletedEvent.get("actorId").asString()).isEqualTo(owner.getId().toString());
+            assertThat(deletedEvent.get("correlationId").asString()).isEqualTo("corr-task-5");
+            assertThat(deletedEvent.at("/payload/taskId").asString()).isEqualTo(unassignedTaskId.toString());
+
+            // 6. Rejected requests (400 / 404) and rolled-back transactions publish nothing
+            mockMvc.perform(patch("/api/tasks/{id}/status", assignedTaskId)
+                            .cookie(ownerCookie)
+                            .header("Sec-Fetch-Site", "same-origin")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("""
+                                    {
+                                      "columnId": "not-a-uuid"
+                                    }
+                                    """))
+                    .andExpect(status().isBadRequest());
+
+            mockMvc.perform(delete("/api/tasks/{id}", assignedTaskId)
+                            .cookie(outsiderCookie)
+                            .header("Sec-Fetch-Site", "same-origin"))
+                    .andExpect(status().isNotFound());
+
+            transactionTemplate.executeWithoutResult(status -> {
+                eventPublisher.publishTaskDeleted(projectId, assignedTaskId, owner.getId());
+                status.setRollbackOnly();
+            });
+
+            assertThat(receivedMessages.poll(200, TimeUnit.MILLISECONDS)).isNull();
+        } finally {
+            container.stop();
+            container.destroy();
+        }
     }
 
     private UUID createProject(Cookie cookie, String name) throws Exception {

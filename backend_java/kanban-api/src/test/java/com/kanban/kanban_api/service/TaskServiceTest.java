@@ -1,5 +1,6 @@
 package com.kanban.kanban_api.service;
 
+import com.kanban.kanban_api.event.EventPublisher;
 import com.kanban.kanban_api.exception.ColumnNotFoundException;
 import com.kanban.kanban_api.exception.InvalidTaskException;
 import com.kanban.kanban_api.exception.ProjectNotFoundException;
@@ -23,6 +24,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.openapitools.jackson.nullable.JsonNullable;
@@ -36,8 +38,10 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -57,6 +61,9 @@ class TaskServiceTest {
 
     @Mock
     private UserRepository userRepository;
+
+    @Mock
+    private EventPublisher eventPublisher;
 
     private TaskService taskService;
 
@@ -79,7 +86,8 @@ class TaskServiceTest {
                 boardColumnRepository,
                 projectMemberRepository,
                 userRepository,
-                new TaskMapper()
+                new TaskMapper(),
+                eventPublisher
         );
 
         ownerId = UUID.randomUUID();
@@ -121,6 +129,8 @@ class TaskServiceTest {
         assertThat(result.priority()).isEqualTo(TaskPriority.MEDIUM);
         assertThat(result.dueDate()).isNull();
         assertThat(result.assignedTo()).isNull();
+        verify(eventPublisher).publishTaskCreated(result, ownerId);
+        verify(eventPublisher, never()).publishTaskAssigned(any(), any(), any());
     }
 
     @Test
@@ -369,6 +379,7 @@ class TaskServiceTest {
         assertThat(result.dueDate()).isEqualTo(overdueDate);
         assertThat(result.assignedTo()).isEqualTo(ownerId);
         verify(taskRepository).saveAndFlush(task);
+        verify(eventPublisher, never()).publishTaskAssigned(any(), any(), any());
     }
 
     @Test
@@ -548,6 +559,7 @@ class TaskServiceTest {
         assertThat(result.columnId()).isEqualTo(inProgressColumnId);
         assertThat(task.getColumn()).isSameAs(inProgressColumn);
         verify(taskRepository).saveAndFlush(task);
+        verify(eventPublisher).publishTaskMoved(result, editorId);
     }
 
     @Test
@@ -591,6 +603,7 @@ class TaskServiceTest {
                 .hasMessage("Target column does not belong to the same project");
 
         verify(taskRepository, never()).saveAndFlush(any());
+        verifyNoInteractions(eventPublisher);
     }
 
     @Test
@@ -603,6 +616,7 @@ class TaskServiceTest {
 
         verify(taskRepository).delete(task);
         verify(taskRepository).flush();
+        verify(eventPublisher).publishTaskDeleted(projectId, taskId, editorId);
     }
 
     @Test
@@ -617,5 +631,141 @@ class TaskServiceTest {
 
         verify(taskRepository, never()).delete(any());
         verify(taskRepository, never()).flush();
+        verifyNoInteractions(eventPublisher);
+    }
+
+    @Test
+    void createTaskWithAssigneeShouldPublishTaskCreatedAndTaskAssignedEventsInOrder() {
+        UUID savedTaskId = UUID.randomUUID();
+
+        when(projectRepository.findByIdAccessibleByUserId(projectId, ownerId)).thenReturn(Optional.of(project));
+        when(userRepository.findById(editorId)).thenReturn(Optional.of(editor));
+        when(projectMemberRepository.existsByProjectIdAndUserId(projectId, editorId)).thenReturn(true);
+        when(boardColumnRepository.findByProjectIdOrderByOrderIndexAsc(projectId)).thenReturn(List.of(todoColumn));
+        when(taskRepository.saveAndFlush(any(Task.class))).thenAnswer(invocation -> {
+            Task t = invocation.getArgument(0);
+            return new Task(savedTaskId, t.getColumn(), t.getProject(), t.getTitle(),
+                    t.getDescription(), t.getPriority(), t.getDueDate(), t.getAssignedTo());
+        });
+
+        TaskResponse result = taskService.createTask(
+                ownerId,
+                projectId,
+                new CreateTaskRequest("Assigned on create", null, null, null, null, editorId.toString())
+        );
+
+        InOrder ordered = inOrder(eventPublisher);
+        ordered.verify(eventPublisher).publishTaskCreated(result, ownerId);
+        ordered.verify(eventPublisher).publishTaskAssigned(result, null, ownerId);
+    }
+
+    @Test
+    void updateTaskWithAssigneeShouldPublishTaskUpdatedAndTaskAssignedEventsWithPreviousAssigneeId() {
+        UUID taskId = UUID.randomUUID();
+        Task task = new Task(taskId, todoColumn, project, "Reassign me", null, TaskPriority.MEDIUM, null, editor);
+
+        when(taskRepository.findByIdAccessibleByUserId(taskId, ownerId)).thenReturn(Optional.of(task));
+        when(userRepository.findById(ownerId)).thenReturn(Optional.of(owner));
+        when(taskRepository.saveAndFlush(task)).thenReturn(task);
+
+        TaskResponse reassigned = taskService.updateTask(
+                ownerId,
+                taskId,
+                new UpdateTaskRequest(
+                        JsonNullable.undefined(),
+                        JsonNullable.undefined(),
+                        JsonNullable.undefined(),
+                        JsonNullable.undefined(),
+                        JsonNullable.of(ownerId)
+                )
+        );
+
+        InOrder reassignOrder = inOrder(eventPublisher);
+        reassignOrder.verify(eventPublisher).publishTaskUpdated(reassigned, ownerId);
+        reassignOrder.verify(eventPublisher).publishTaskAssigned(reassigned, editorId, ownerId);
+
+        TaskResponse unassigned = taskService.updateTask(
+                ownerId,
+                taskId,
+                new UpdateTaskRequest(
+                        JsonNullable.undefined(),
+                        JsonNullable.undefined(),
+                        JsonNullable.undefined(),
+                        JsonNullable.undefined(),
+                        JsonNullable.of(null)
+                )
+        );
+
+        InOrder unassignOrder = inOrder(eventPublisher);
+        unassignOrder.verify(eventPublisher).publishTaskUpdated(unassigned, ownerId);
+        unassignOrder.verify(eventPublisher).publishTaskAssigned(unassigned, ownerId, ownerId);
+    }
+
+    @Test
+    void failedTaskCreationOrUpdateShouldNeverPublishDomainEvent() {
+        UUID outsiderId = UUID.randomUUID();
+        UUID taskId = UUID.randomUUID();
+        Task task = new Task(taskId, todoColumn, project, "Title", null, TaskPriority.MEDIUM, null, null);
+        User outsider = new User(outsiderId, "outsider@example.com", "hash");
+
+        when(taskRepository.findByIdAccessibleByUserId(taskId, ownerId)).thenReturn(Optional.of(task));
+        when(userRepository.findById(outsiderId)).thenReturn(Optional.of(outsider));
+        when(projectMemberRepository.existsByProjectIdAndUserId(projectId, outsiderId)).thenReturn(false);
+
+        UpdateTaskRequest invalidAssignee = new UpdateTaskRequest(
+                JsonNullable.undefined(),
+                JsonNullable.undefined(),
+                JsonNullable.undefined(),
+                JsonNullable.undefined(),
+                JsonNullable.of(outsiderId)
+        );
+
+        assertThatThrownBy(() -> taskService.updateTask(ownerId, taskId, invalidAssignee))
+                .isInstanceOf(InvalidTaskException.class);
+
+        verifyNoInteractions(eventPublisher);
+    }
+
+    @Test
+    void updateTaskWithUnchangedAssigneeShouldPublishTaskUpdatedOnly() {
+        UUID assignedTaskId = UUID.randomUUID();
+        Task assignedTask = new Task(assignedTaskId, todoColumn, project, "Same assignee", null, TaskPriority.MEDIUM, null, editor);
+        when(taskRepository.findByIdAccessibleByUserId(assignedTaskId, ownerId)).thenReturn(Optional.of(assignedTask));
+        when(userRepository.findById(editorId)).thenReturn(Optional.of(editor));
+        when(projectMemberRepository.existsByProjectIdAndUserId(projectId, editorId)).thenReturn(true);
+        when(taskRepository.saveAndFlush(assignedTask)).thenReturn(assignedTask);
+
+        TaskResponse updatedAssigned = taskService.updateTask(
+                ownerId,
+                assignedTaskId,
+                new UpdateTaskRequest(
+                        JsonNullable.of("Updated title"),
+                        JsonNullable.undefined(),
+                        JsonNullable.undefined(),
+                        JsonNullable.undefined(),
+                        JsonNullable.of(editorId)
+                )
+        );
+
+        UUID unassignedTaskId = UUID.randomUUID();
+        Task unassignedTask = new Task(unassignedTaskId, todoColumn, project, "Still unassigned", null, TaskPriority.MEDIUM, null, null);
+        when(taskRepository.findByIdAccessibleByUserId(unassignedTaskId, ownerId)).thenReturn(Optional.of(unassignedTask));
+        when(taskRepository.saveAndFlush(unassignedTask)).thenReturn(unassignedTask);
+
+        TaskResponse updatedUnassigned = taskService.updateTask(
+                ownerId,
+                unassignedTaskId,
+                new UpdateTaskRequest(
+                        JsonNullable.of("Updated unassigned title"),
+                        JsonNullable.undefined(),
+                        JsonNullable.undefined(),
+                        JsonNullable.undefined(),
+                        JsonNullable.of(null)
+                )
+        );
+
+        verify(eventPublisher).publishTaskUpdated(updatedAssigned, ownerId);
+        verify(eventPublisher).publishTaskUpdated(updatedUnassigned, ownerId);
+        verify(eventPublisher, never()).publishTaskAssigned(any(), any(), any());
     }
 }
